@@ -93,7 +93,7 @@ void DescriptorSet::addBuffer(std::string name, VkDescriptorType descriptorType,
     m_numDescriptors++;
 }
 
-void DescriptorSet::addImage(VkDescriptorType descriptorType, VkImageView imageView) {
+void DescriptorSet::addCombinedImageSampler(std::shared_ptr<Image> &image, VkFilter samplerFilter) {
     m_descriptors.resize(m_numDescriptors + 1);
     auto &descriptor = m_descriptors[m_numDescriptors];
 
@@ -104,21 +104,27 @@ void DescriptorSet::addImage(VkDescriptorType descriptorType, VkImageView imageV
     descriptor.firstBinding = offset;
     descriptor.numBindings = 1;
 
-    descriptor.type = descriptorType;
+    descriptor.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     descriptor.numImages = 1;
-    descriptor.imageViews.emplace_back(imageView);
+    descriptor.images.emplace_back(image);
 
     m_numImageBindings++;
     m_numImages++;
     m_numDescriptors++;
 
-    if(descriptor.type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && m_imageSampler == VK_NULL_HANDLE) {
-        //throw std::runtime_error("DESCRIPTOR SET ERROR: Please add an image sampler before adding images");
+    for(size_t s=0; s<m_samplers.size(); s++) {
+        if(m_samplers[s].first == samplerFilter) {
+            descriptor.samplerIndex = static_cast<int>(s);
+            break;
+        }
+    }
 
+    if(descriptor.samplerIndex < 0) {
+        VkSampler sampler;
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        samplerInfo.magFilter = VK_FILTER_LINEAR;
-        samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.magFilter = samplerFilter;
+        samplerInfo.minFilter = samplerFilter;
         samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -132,13 +138,17 @@ void DescriptorSet::addImage(VkDescriptorType descriptorType, VkImageView imageV
         samplerInfo.mipLodBias = 0.0f;
         samplerInfo.minLod = 0.0f;
         samplerInfo.maxLod = 0.0f;
-        if(vkCreateSampler(m_context->getDevice(), &samplerInfo, nullptr, &m_imageSampler)) {
+        if(vkCreateSampler(m_context->getDevice(), &samplerInfo, nullptr, &sampler)) {
             throw std::runtime_error("RENDERER ERROR: Could not create image sampler");
+
+        } else {
+            descriptor.samplerIndex = static_cast<int>(m_samplers.size());
+            m_samplers.emplace_back(samplerFilter, sampler);
         }
     }
 }
 
-void DescriptorSet::addImages(VkDescriptorType descriptorType, std::vector<VkImageView> &imageViews) {
+void DescriptorSet::addCombinedImageSamplerArray(std::vector<std::shared_ptr<Image>> &images, VkFilter samplerFilter) {
     m_descriptors.resize(m_numDescriptors + 1);
     auto &descriptor = m_descriptors[m_numDescriptors];
 
@@ -149,23 +159,29 @@ void DescriptorSet::addImages(VkDescriptorType descriptorType, std::vector<VkIma
     descriptor.firstBinding = offset;
     descriptor.numBindings = 1;
 
-    descriptor.type = descriptorType;
-    descriptor.numImages = imageViews.size();
-    descriptor.imageViews.resize(descriptor.numImages);
-    std::copy(imageViews.begin(), imageViews.end(), descriptor.imageViews.begin());
+    descriptor.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    descriptor.numImages = images.size();
+    descriptor.images.resize(descriptor.numImages);
+    std::copy(images.begin(), images.end(), descriptor.images.begin());
 
     //m_numImageBindings += descriptor.numImages;
     m_numImageBindings++;
     m_numImages += descriptor.numImages;
     m_numDescriptors++;
 
-    if(descriptor.type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && m_imageSampler == VK_NULL_HANDLE) {
-        //throw std::runtime_error("DESCRIPTOR SET ERROR: Please add an image sampler before adding images");
+    for(size_t s=0; s<m_samplers.size(); s++) {
+        if(m_samplers[s].first == samplerFilter) {
+            descriptor.samplerIndex = static_cast<int>(s);
+            break;
+        }
+    }
 
+    if(descriptor.samplerIndex < 0) {
+        VkSampler sampler;
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        samplerInfo.magFilter = VK_FILTER_LINEAR;
-        samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.magFilter = samplerFilter;
+        samplerInfo.minFilter = samplerFilter;
         samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -179,10 +195,54 @@ void DescriptorSet::addImages(VkDescriptorType descriptorType, std::vector<VkIma
         samplerInfo.mipLodBias = 0.0f;
         samplerInfo.minLod = 0.0f;
         samplerInfo.maxLod = 0.0f;
-        if(vkCreateSampler(m_context->getDevice(), &samplerInfo, nullptr, &m_imageSampler)) {
+        if(vkCreateSampler(m_context->getDevice(), &samplerInfo, nullptr, &sampler)) {
             throw std::runtime_error("RENDERER ERROR: Could not create image sampler");
+
+        } else {
+            descriptor.samplerIndex = static_cast<int>(m_samplers.size());
+            m_samplers.emplace_back(samplerFilter, sampler);
         }
     }
+}
+
+void DescriptorSet::addInputAttachment(std::shared_ptr<Image> &image) {
+    m_descriptors.resize(m_numDescriptors + 1);
+    auto &descriptor = m_descriptors[m_numDescriptors];
+
+    uint32_t offset = 0;
+    if(m_numDescriptors > 0) {
+        offset = m_descriptors[m_numDescriptors - 1].firstBinding + m_descriptors[m_numDescriptors - 1].numBindings;
+    }
+    descriptor.firstBinding = offset;
+    descriptor.numBindings = 1;
+
+    descriptor.type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+    descriptor.numImages = 1;
+    descriptor.images.emplace_back(image);
+
+    m_numImageBindings++;
+    m_numImages++;
+    m_numDescriptors++;
+}
+
+void DescriptorSet::addSampledImage(std::shared_ptr<Image> &image) {
+    m_descriptors.resize(m_numDescriptors + 1);
+    auto &descriptor = m_descriptors[m_numDescriptors];
+
+    uint32_t offset = 0;
+    if(m_numDescriptors > 0) {
+        offset = m_descriptors[m_numDescriptors - 1].firstBinding + m_descriptors[m_numDescriptors - 1].numBindings;
+    }
+    descriptor.firstBinding = offset;
+    descriptor.numBindings = 1;
+
+    descriptor.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    descriptor.numImages = 1;
+    descriptor.images.emplace_back(image);
+
+    m_numImageBindings++;
+    m_numImages++;
+    m_numDescriptors++;
 }
 
 void DescriptorSet::init() {
@@ -246,17 +306,16 @@ void DescriptorSet::createSets() {
             writes[descriptor.firstBinding + b].descriptorType = descriptor.type;
             writes[descriptor.firstBinding + b].descriptorCount = glm::max(descriptor.numImages, (uint32_t)1);
 
-            if(descriptor.numImages == 0) {
+            if(descriptor.bufferSize > 0) {
                 bufferInfos[bufferIndex].offset = static_cast<VkDeviceSize>(0);
                 bufferInfos[bufferIndex].range = descriptor.bufferSize;
                 writes[descriptor.firstBinding + b].pBufferInfo = &bufferInfos[bufferIndex];
                 bufferIndex++;
-            } else {
+            } else if(descriptor.numImages > 0) {
                 for(uint32_t i=0; i<descriptor.numImages; i++) {
                     imageInfos[imageIndex + i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                    imageInfos[imageIndex + i].imageView = descriptor.imageViews[i];
                     if(descriptor.type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
-                        imageInfos[imageIndex + i].sampler = m_imageSampler;
+                        imageInfos[imageIndex + i].sampler = m_samplers[descriptor.samplerIndex].second;
                     } else {
                         imageInfos[imageIndex + i].sampler = nullptr;
                     }
@@ -282,12 +341,18 @@ void DescriptorSet::createSets() {
 
         //populate set
         bufferIndex = 0;
+        imageIndex = 0;
         for(auto &descriptor : m_descriptors) {
             for(uint32_t b=0; b<descriptor.numBindings; b++) {
                 writes[descriptor.firstBinding + b].dstSet = m_sets[frame];
-                if(descriptor.numImages == 0) {
+                if(descriptor.bufferSize > 0) {
                     bufferInfos[bufferIndex].buffer = descriptor.buffers[(frame + m_numFramesInFlight - (descriptor.numBindings-1-b)) % m_numFramesInFlight];
                     bufferIndex++;
+                } else if(descriptor.numImages > 0) {
+                    for(uint32_t i=0; i<descriptor.numImages; i++) {
+                        imageInfos[imageIndex + i].imageView = descriptor.images[i]->getView(frame);
+                    }
+                    imageIndex += descriptor.numImages;
                 }
             }
         }
@@ -364,7 +429,7 @@ void DescriptorSet::cleanUp() {
         }
     }
 
-    if(m_imageSampler != VK_NULL_HANDLE) {
-        vkDestroySampler(m_context->getDevice(), m_imageSampler, nullptr);
+    for(auto &sampler : m_samplers) {
+        vkDestroySampler(m_context->getDevice(), sampler.second, nullptr);
     }
 }

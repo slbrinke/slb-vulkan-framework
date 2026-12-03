@@ -109,6 +109,14 @@ void Camera::getLightViewProj(glm::vec3 lightDir, float zMin, float zMax, glm::m
     lightProj[1][1] *= -1.0f;
 }
 
+glm::vec3 Camera::getPosition() {
+    if(m_mode == pilotView) {
+        return m_position;
+    }
+    
+    return m_position - m_radius * m_direction;
+}
+
 void Camera::setPosition(glm::vec3 position) {
     m_position = position;
 }
@@ -240,23 +248,22 @@ void Camera::updateInput(std::unique_ptr<GLFWwindow, DestroyGLFWwindow> &window)
             }
         }
     } else {
+        m_currentTime = glm::clamp(m_currentTime, m_keyFrames.front().time, m_keyFrames.back().time);
+
         //animate camera movement
-        if(m_keyFrames.size() > m_currentKeyFrame) {
+        if(m_currentKeyFrame < m_keyFrames.size() - 1) {
             if(m_currentTime > m_keyFrames[m_currentKeyFrame + 1].time) {
                 m_currentKeyFrame++;
                 m_position = m_keyFrames[m_currentKeyFrame].position;
                 m_direction = m_keyFrames[m_currentKeyFrame].direction;
             }
             
-            if(m_keyFrames.size() > m_currentKeyFrame) {
-                auto animParam = static_cast<float>((m_currentTime - m_keyFrames[m_currentKeyFrame].time) / (m_keyFrames[m_currentKeyFrame + 1].time - m_keyFrames[m_currentKeyFrame].time));
-                //smooth curve for softer transitions
-                animParam *= animParam;
-                animParam = animParam * (2.0f - animParam);
-                m_position = animParam * m_keyFrames[m_currentKeyFrame + 1].position + (1.0f - animParam) * m_keyFrames[m_currentKeyFrame].position;
-                m_direction = animParam * m_keyFrames[m_currentKeyFrame + 1].direction + (1.0f - animParam) * m_keyFrames[m_currentKeyFrame].direction;
-            }
+            auto animParam = static_cast<float>((m_currentTime - m_keyFrames[m_currentKeyFrame].time) / (m_keyFrames[m_currentKeyFrame + 1].time - m_keyFrames[m_currentKeyFrame].time));
+            //smooth curve for softer transitions
+            animParam *= animParam;
+            animParam = animParam * (2.0f - animParam);
+            m_position = animParam * m_keyFrames[m_currentKeyFrame + 1].position + (1.0f - animParam) * m_keyFrames[m_currentKeyFrame].position;
+            m_direction = animParam * m_keyFrames[m_currentKeyFrame + 1].direction + (1.0f - animParam) * m_keyFrames[m_currentKeyFrame].direction;
         }
     }
-
 }

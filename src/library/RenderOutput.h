@@ -14,6 +14,8 @@
  */
 struct Attachment {
     uint32_t mainIndex = 0; /**< Index of the main image in the RenderOuput m_images list */
+    bool loadMain = false; /**< If true the main image is loaded from memory as the renderpass begins */
+    bool storeMain = false; /**< If true the main image is written to memory after the renderpass ends */
     bool useMultisampling = false; /**< If true the main image is multisampled */
     bool hasResolve = false; /**< If true the attachment has an additional resolve image */
     uint32_t resolveIndex = 0; /**< Index of the multisampling resole image in the RenderOutput m_images list */
@@ -27,12 +29,15 @@ struct SubPass {
     uint32_t firstAttachment = 0; /**< Index of the first attachment associated with the subpass */
 
     std::vector<std::pair<uint32_t, uint32_t>> subPassInputs; /**< Indices of the attachments of previous subpasses used as input in this subpass */
-    std::vector<std::pair<VkImageView,bool>> externalInputs; /**< Attachment images from previous render outputs used as input in this output */
+    std::vector<std::pair<std::shared_ptr<Image>, VkFilter>> externalInputImages; /**< Images from external renderpasses used as input in this subpass */
     uint32_t descriptorSetIndex = 0; /**< Index of the descriptor set required if there are inputs for this subpass */
 
     uint32_t numColorAttachments = 0; /**< Number of color output attachments */
     bool useDepth = false; /**< True if the subpass has a depth attachment */
     bool useMultisampling = false; /**< True if MSAA is used when the subpass is active */
+
+    bool reuseDepthAttachment = false; /**< True if the subpass reuses the depth attachment from a previous subpass */
+    uint32_t reuseDepthAttachmentSource = 0; /**< Index of the subpass the reused depth attachment originates from */
 
     std::vector<VkClearAttachment> clearAttachments; /**< Clear values for all attachments in the subpass */
 };
@@ -55,7 +60,7 @@ public:
      * @param numLayers number of layers of all output images
      * @param useMultisampling if true MSAA is used in the initial subpass
      */
-    RenderOutput(std::shared_ptr<Context> &context, uint32_t numFramesInFlight, VkExtent2D imageExtent, uint32_t numLayers = 1, bool useMultisampling = false);
+    RenderOutput(std::shared_ptr<Context> &context, uint32_t numFramesInFlight, VkExtent2D imageExtent, uint32_t numLayers = 1, VkSampleCountFlagBits msaaSampleCount = VK_SAMPLE_COUNT_1_BIT, bool useMultisampling = false);
     ~RenderOutput();
 
     /**
@@ -74,12 +79,15 @@ public:
     uint32_t getNumSubPassColorAttachments(uint32_t subPassIndex);
 
     /**
-     * Check whether a specific subpass has a depth attachment.
+     * Check whether a given subpass has a depth attachment.
+     * 
+     * Returns true if a depth attachment was added with addDepthAttachment or reuseDepthAttachment.
+     * Should be called before setting the depth test in RenderStep.
      * 
      * @param subPassIndex index of the subpass within the render output
      * @return true if the subpass has a depth attachment
      */
-    bool subPassUsesDepth(uint32_t subPassIndex);
+    bool hasDepthAttachment(std::uint32_t subPassIndex);
 
     /**
      * Check whether a specific subpass contains multisampled images.
@@ -89,7 +97,25 @@ public:
      */
     bool subPassUsesMultisampling(uint32_t subPassIndex);
 
-    VkImageView getSubPassAttachment(uint32_t subPassIndex, uint32_t attachmentIndex);
+    /**
+     * Return the MSAA sample count of the multisampled attachments in this renderpass.
+     * 
+     * @return vulkan flags indicating the number of samples per pixel
+     */
+    VkSampleCountFlagBits getMsaaSampleCount();
+
+    /**
+     * Return the image used as attachment with a given index in a given subpass.
+     * 
+     * If the multisampled parameter is set to true, but the attachment is not multisampled
+     * or if the multisampled parameter is false, but the main attachment image is multisampled without resolve,
+     * an error is thrown.
+     * 
+     * @param subPassIndex index of the subpass within the render output
+     * @param attachmentIndex index of the attachment within the subpass
+     * @param multisampled if true returns the main multisampled image, otherwise returns the resolve image
+     */
+    std::shared_ptr<Image> &getAttachmentImage(std::uint32_t subPassIndex, std::uint32_t attachmentIndex, bool multisampled = false);
 
     /**
      * Check whether there are inputs defined for a specific subpass.
@@ -127,16 +153,37 @@ public:
      * @param clearColor clear values in rgba format
      * @param isExternalInput if true the resulting image can be used as input in a later render step
      */
-    void addColorAttachment(VkFormat colorFormat, glm::vec4 clearColor = glm::vec4(0.0f), bool isExternalInput = false);
+    void addColorAttachment(VkFormat colorFormat, glm::vec4 clearColor = glm::vec4(0.0f), bool isExternalInput = false, bool isExternalMultisampledInput = false);
 
     /**
      * Add a depth attachment to the most recently added subpass.
      * 
      * @param depthFormat vulkan specification of the depth format
      * @param clearDepth clear value for the depth buffer
-     * @param isExternalInput if true the resulting image can be used as input in a later render step
+     * @param isExternalDepth if true the resulting image can be used as depth map in a later render output
+     * @param isExternalInput if true the resulting image can be used as input in a later render step outside the render output
      */
-    void addDepthAttachment(VkFormat depthFormat, float clearDepth = 1.0f, bool isExternalInput = false);
+    void addDepthAttachment(VkFormat depthFormat, float clearDepth = 1.0f, bool isExternalDepth = false, bool isExternalInput = false);
+
+    /**
+     * Specify a preexisting depth attachment to reuse in the most recently added subpass.
+     * 
+     * The depth attachment of a previous subpass is reused in the current subpass.
+     * 
+     * @param subPassIndex index of the subpass the depth attachment is taken from
+     */
+    void reuseDepthAttachment(uint32_t subPassIndex);
+
+    /**
+     * Set an external image to reuse in the most recently added subpass.
+     * 
+     * This can, for example, be an image used as depth attachment in an external renderpass.
+     * The contents of the depth attachment are loaded from the image at the beginning of the renderpass.
+     * 
+     * @param attachmentImage image used as depth attachment in the subpass
+     * @param clearDepth clear value for the depth buffer
+     */
+    void reuseDepthAttachment(std::shared_ptr<Image> &attachmentImage, float clearDepth = 1.0f);
 
     /**
      * Add a color attachment to write to the swap chain images.
@@ -156,12 +203,24 @@ public:
     void addSubPassInput(uint32_t srcSubPass, uint32_t srcAttachment);
 
     /**
-     * Add an external output image from an earlier renderpass as input for the most recently added subpass.
+     * Add an external output image form an earlier renderpass as input for the most recently added subpass.
      * 
-     * @param imageView vulkan image view of the input image
-     * @param isDepth if true the input image stems from a depth attachment
+     * The image is added to the input descriptor set with descriptor type VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER.
+     * 
+     * @param attachmentImage image backing an attachment in an external renderpass
+     * @param samplerFilter filter settings used to access the image in the shader
      */
-    void addRenderPassInput(VkImageView imageView, bool isDepth);
+    void addRenderPassInput(std::shared_ptr<Image> &attachmentImage, VkFilter samplerFilter = VK_FILTER_NEAREST);
+
+    /**
+     * Add custom sample positions used if MSAA is enabled.
+     * 
+     * If set up the custom sample locations are activated using vkCmdSetSampleLocationsEXT at the beginning of the renderpass.
+     * Context::Extension::sampleLocations has to be enabled in order to use this.
+     * 
+     * @param sampleLocations vulkan-specific description of the sample locations in a pixel
+     */
+    void setCustomSampleLocations(std::vector<VkSampleLocationEXT> &sampleLocations);
 
     /**
      * Initialize subpasses, attachments and underlying images, and framebuffers.
@@ -231,6 +290,15 @@ private:
     void createSubPasses();
 
     /**
+     * Create vulkan renderpass with the VK_KHR_create_renderpass2 extension.
+     * 
+     * Attachment descriptions and references are derived from m_attachments.
+     * Subpass descriptions and dependencies are gathered.
+     * Subpass inputs are implemented via attachment references and subpass dependencies.
+     */
+    void createSubPasses2();
+
+    /**
      * Create vulkan framebuffers with the image views of the output images.
      */
     void createFramebuffers();
@@ -249,9 +317,12 @@ private:
     uint32_t m_numFramesInFlight; /**< Number of images necessary for swap chain attachment */
     VkExtent2D m_imageExtent; /**< Size of the output images in number of pixels */
     uint32_t m_numLayers; /**< Number of layers of each output image */
+    VkSampleCountFlagBits m_msaaSampleCount; /**< Number of samples stored per pixel in the multisampled images */
 
     VkViewport m_viewport{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}; /**< Viewport definition to render to a section of the screen */
     VkRect2D m_scissor{0, 0, {0, 0}}; /**< Scissor region to restrict the rendering area */
+
+    std::vector<VkSampleLocationEXT> m_customSampleLocations; /**< Sample positions used within a pixel if MSAA is enabled */
 
     VkRenderPass m_renderPass = VK_NULL_HANDLE; /**< Vulkan renderpass encompassing all subpasses and attachments */
 
@@ -263,9 +334,11 @@ private:
 
     uint32_t m_numMultisampledImages = 0; /**< Total number of multisampled images */
     uint32_t m_numResolveImages = 0; /**< Total numbers of multisampling resolve images */
-    std::vector<Image> m_images; /**< List of output images including multisampling resolve images */
+    std::vector<std::shared_ptr<Image>> m_images; /**< List of output images including multisampling resolve images */
 
     std::vector<VkFramebuffer> m_frameBuffers; /**< Framebuffers for frames in flight */
+
+    std::vector<VkClearValue> m_clearValues; /**< Clear values for all attachments */
 
     uint32_t m_numSubPassInputs = 0; /**< Total number of inputs defined between subpasses in this output set */
     std::vector<DescriptorSet> m_inputDescriptorSets; /**< Descriptor sets communicating subpass and external inputs to shaders */

@@ -14,16 +14,18 @@
  */
 class PlantRenderer : public Renderer {
 public:
-    PlantRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene);
+    PlantRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene, Renderer::MsaaMode msaaMode = Renderer::MsaaMode::eightSamples);
     ~PlantRenderer() = default;
 
     void constructModuleGeometry();
 
-private:
+    void cleanUp() override;
 
+private:
     void setUpRenderOutput() override;
     void setUpRenderSteps() override;
 
+    std::shared_ptr<Mesh> m_dummyMesh; /**< Dummy mesh with a single point used to instantiate shader storage data */
 };
 
 #endif //SLBVULKAN_CUSTOMRENDERERS_H

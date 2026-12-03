@@ -14,6 +14,8 @@ set(LIB_SOURCES
         ${LIB_DIR}/CustomRenderers.h
         ${LIB_DIR}/DescriptorSet.cpp
         ${LIB_DIR}/DescriptorSet.h
+        ${LIB_DIR}/DrawCollector.cpp
+        ${LIB_DIR}/DrawCollector.h
         ${LIB_DIR}/Image.cpp
         ${LIB_DIR}/Image.h
         ${LIB_DIR}/Light.cpp
@@ -52,3 +54,5 @@ target_include_directories(slbLib SYSTEM BEFORE PRIVATE
 target_link_libraries(slbLib ${Vulkan_LIBRARIES} glfw ${GLFW_LIBRARIES} glm::glm)
 
 target_include_directories(slbLib BEFORE PUBLIC ${LIB_DIR})
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX)

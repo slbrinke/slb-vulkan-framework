@@ -71,6 +71,26 @@ vec3 getPBShading(vec3 normalCamera, vec3 lightVector, vec3 viewVector, vec3 bas
     return nl * (matDiffuse + matSpecular + matSheen);
 }
 
+vec3 convertSRGBToLinear(vec3 srgb) {
+    vec3 linear = vec3(0.0, 0.0, 0.0);
+    if(srgb.x <= 0.04045) {
+        linear.x = srgb.x / 12.92;
+    } else {
+        linear.x = pow((srgb.x + 0.055) / 1.055, 2.4);
+    }
+    if(srgb.y <= 0.04045) {
+        linear.y = srgb.y / 12.92;
+    } else {
+        linear.y = pow((srgb.y + 0.055) / 1.055, 2.4);
+    }
+    if(srgb.z <= 0.04045) {
+        linear.z = srgb.z / 12.92;
+    } else {
+        linear.z = pow((srgb.z + 0.055) / 1.055, 2.4);
+    }
+    return linear;
+}
+
 void main() {
     Material material = materials[currentIndex];
 
@@ -80,30 +100,35 @@ void main() {
         baseColor = vec3(diffuseData);
     }
 
-    float roughness = material.roughness;
-    if(material.roughnessTextureIndex > -1) {
-        roughness = texture(materialTextures[material.roughnessTextureIndex], passTexCoord).x;
+    vec3 matFinal;
+    if(material.shadingMode == 0) {
+        matFinal = baseColor;
+    } else {
+        float roughness = material.roughness;
+        if(material.roughnessTextureIndex > -1) {
+            roughness = texture(materialTextures[material.roughnessTextureIndex], passTexCoord).x;
+        }
+
+        vec3 normalCamera = passNormalCamera;
+        if(material.normalTextureIndex > -1) {
+            vec4 normalData = texture(materialTextures[material.normalTextureIndex], passTexCoord);
+            normalCamera = normalize(
+                (2.0 * normalData.x - 1.0) * passTangentCamera
+                + (2.0 * normalData.y - 1.0) * passBitangentCamera
+                + normalData.z * passNormalCamera);
+        }
+        vec3 viewVector = normalize(-passPositionCamera);
+
+        //ambient base
+        matFinal = 0.1 * baseColor;
+        
+        for(uint l=0; l<currSceneCounts[1]; l++) {
+            vec3 lightVector;
+            vec3 lightColor = getLightAttenuation(passPositionCamera, l, lightVector);
+
+            matFinal += lightColor * getPBShading(normalCamera, lightVector, viewVector, baseColor, roughness);
+        }
     }
 
-    vec3 normalCamera = passNormalCamera;
-    if(material.normalTextureIndex > -1) {
-        vec4 normalData = texture(materialTextures[material.normalTextureIndex], passTexCoord);
-        normalCamera = normalize(
-            (2.0 * normalData.x - 1.0) * passTangentCamera
-            + (2.0 * normalData.y - 1.0) * passBitangentCamera
-            + normalData.z * passNormalCamera);
-    }
-    vec3 viewVector = normalize(-passPositionCamera);
-
-    //ambient base
-    vec3 matFinal = 0.1 * baseColor;
-    
-    for(uint l=0; l<currSceneCounts[1]; l++) {
-        vec3 lightVector;
-        vec3 lightColor = getLightAttenuation(passPositionCamera, l, lightVector);
-
-        matFinal += lightColor * getPBShading(normalCamera, lightVector, viewVector, baseColor, roughness);
-    }
-
-    fragmentColor = vec4(matFinal, 1.0);
+    fragmentColor = vec4(convertSRGBToLinear(matFinal), 1.0);
 }

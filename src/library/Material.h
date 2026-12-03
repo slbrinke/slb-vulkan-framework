@@ -3,6 +3,7 @@
 
 #include <limits>
 #include <string>
+#include <memory>
 
 #include <glm/glm.hpp>
 
@@ -21,6 +22,7 @@ const float minRoughness = 0.1f;
  */
 struct MaterialUniforms {
     glm::vec3 color;
+    float alpha;
     float roughness;
     float metallic;
     float specular;
@@ -32,8 +34,7 @@ struct MaterialUniforms {
     int normalTextureIndex;
     int roughnessTextureIndex;
     int metallicTextureIndex;
-    float pad1;
-    float pad2;
+    std::uint32_t shadingMode;
 };
 
 /**
@@ -43,6 +44,15 @@ struct MaterialUniforms {
  */
 class Material {
 public:
+    /**
+     * Shading model used for a material in the shader.
+     */
+    enum ShadingMode : std::uint32_t {
+        none = 0, /**< Base color or diffuse texture directly written to output */
+        diffuseOnly = 1, /**< Lambertian only */
+        physicallyBased = 2 /**< Physically-based shading (Disney BRDF) */
+    };
+
     /**
      * Create a material either with specified color and roughness or with default values.
      * 
@@ -86,6 +96,17 @@ public:
      * @return MaterialUniforms instance containing all relevant brdf parameters
      */
     MaterialUniforms getUniformData();
+
+    /**
+     * Return the opacity of the material.
+     * 
+     * If the opacity is 1.0 the material is rendered fully opaque.
+     * If the opacity is 0.0 the material is fully transparent and will not be renderer.
+     * Otherwise the material is transparent and will only be rendered by a transparency renderer.
+     * 
+     * @return opacity value between 0.0 and 1.0
+     */
+    float getOpacity();
 
     /**
      * Check if there is a diffuse texture assigned to the material.
@@ -168,6 +189,13 @@ public:
     void setName(std::string name);
 
     /**
+     * Change the shading model used to render the material.
+     * 
+     * @param mode shading mode
+     */
+    void setShadingMode(ShadingMode mode);
+
+    /**
      * Change the base color of the material.
      * 
      * The 3-component vector is interpreted as an rgb-color with values within [0.0, 1.0].
@@ -186,6 +214,17 @@ public:
      * @param b blue-channel value of the new base color
      */
     void setColor(float r, float g, float b);
+
+    /**
+     * Change the opacity of the material.
+     * 
+     * If the opacity is 1.0 the material is rendered fully opaque.
+     * If the opacity is 0.0 the material is fully transparent and will not be renderer.
+     * Otherwise the material is transparent and will only be rendered by a transparency renderer.
+     * 
+     * @param alpha new opacity value
+     */
+    void setOpacity(float alpha);
 
     /**
      * Change the roughness parameter.
@@ -287,12 +326,22 @@ public:
      */
     void setMetallicTexture(std::string fileName);
 
+    /**
+     * Create a copy of this material.
+     * 
+     * @return pointer to a new material with the same properties
+     */
+    std::shared_ptr<Material> copy();
+
 private:
     uint32_t m_index = std::numeric_limits<uint32_t>::max(); /**< Unique index identifying the material in the scene */
     std::string m_name = "Unnamed Material"; /**< Unique name identifying the material e.g. in an .mtl file */
 
+    ShadingMode m_shadingMode = physicallyBased; /**< Shading model used when rendering the material */
+
     //material properties used as brdf parameters
     glm::vec3 m_color; /**< Base color of the material */
+    float m_opacity = 1.0f; /**< Opacity ranging from fully transparent to fully opaque */
     float m_roughness; /**< Roughness ranging from shiny to matte */
     float m_metallic = 0.0f; /**< Parameter used for metal look */
     float m_specular = 1.0f; /**< Strength of the specular highlight */

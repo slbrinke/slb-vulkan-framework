@@ -146,9 +146,12 @@ public:
     float getMaxSamplerAnisotropy();
 
     /**
-     * Return the maximum framebuffer sample count (e.g. for MSAA).
+     * Check if a given MSAA sample count is supported by the physical device.
+     * 
+     * @param sampleCount vulkan flags for a number of samples per pixel
+     * @return true if the sample count can be used for MSAA
      */
-    VkSampleCountFlagBits getMaxSamples();
+    bool sampleCountSupported(VkSampleCountFlagBits sampleCount);
 
     /**
      * Look up the address of a vulkan extension function.
@@ -295,7 +298,7 @@ private:
     /**
      * Find a suitable physical device on the computer.
      * 
-     * Additional information such as maximum sampler anisotropy, maximum msaa samples, and timestamp period is stored.
+     * Additional information such as maximum sampler anisotropy, MSAA samples, and timestamp period is stored.
      */
     void pickPhysicalDevice();
 
@@ -334,7 +337,7 @@ private:
     VkCommandPool m_commandPool = VK_NULL_HANDLE; /**< Pool to allocate vulkan commands from. */
 
     float m_maxSamplerAnisotropy = 0.0f; /**< Maximum number of samples used when sampling a texture */
-    VkSampleCountFlagBits m_maxSamples = VK_SAMPLE_COUNT_1_BIT; /**< Maximum number of framebuffer samples (e.g. for MSAA) */
+    VkSampleCountFlags m_availableSampleCounts = VK_SAMPLE_COUNT_1_BIT; /**< Bitflag indicating all supported sample counts for MSAA */
     float m_timeStampPeriod = 0.0f; /**< Number of nanoseconds required for a timestamp to be incremented by 1 */
 };
 

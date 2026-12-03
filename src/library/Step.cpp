@@ -13,6 +13,10 @@ VkPipelineLayout Step::getPipelineLayout() {
     return m_pipelineLayout;
 }
 
+std::string Step::getName() {
+    return m_name;
+}
+
 void Step::setName(std::string name) {
     m_name = name;
 }
@@ -100,12 +104,8 @@ RenderStep::RenderStep(std::shared_ptr<Context> &context, uint32_t numFramesInFl
     m_bindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 }
 
-RenderMode RenderStep::getRenderMode() {
-    return m_renderMode;
-}
-
-uint32_t RenderStep::getRenderSize() {
-    return m_renderSize;
+std::shared_ptr<DrawCollector> &RenderStep::getDrawCollector() {
+    return m_drawCollector;
 }
 
 uint32_t RenderStep::getOutputIndex() {
@@ -116,13 +116,12 @@ uint32_t RenderStep::getSubPassIndex() {
     return m_subPassIndex;
 }
 
-void RenderStep::setRenderMode(RenderMode mode, uint32_t size) {
-    m_renderMode = mode;
-    m_renderSize = size;
-}
-
 void RenderStep::setPrimitiveTopology(VkPrimitiveTopology topology) {
     m_primitiveTopology = topology;
+}
+
+void RenderStep::setDepthTest(DepthTest depthTest) {
+    m_depthTest = depthTest;
 }
 
 void RenderStep::setCullMode(VkCullModeFlags mode) {
@@ -205,7 +204,7 @@ void RenderStep::initRenderStep(RenderOutput &output, uint32_t subPassIndex) {
     multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     if(output.subPassUsesMultisampling(subPassIndex)) {
         multisampling.sampleShadingEnable = VK_FALSE;
-        multisampling.rasterizationSamples = m_context->getMaxSamples();
+        multisampling.rasterizationSamples = output.getMsaaSampleCount();
         multisampling.minSampleShading = 1.0f;
     } else {
         multisampling.sampleShadingEnable = VK_FALSE;
@@ -219,21 +218,24 @@ void RenderStep::initRenderStep(RenderOutput &output, uint32_t subPassIndex) {
 
     //depth test
     VkPipelineDepthStencilStateCreateInfo depthStencil{};
-    if(output.subPassUsesDepth(subPassIndex)) {
-        depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depthStencil.depthTestEnable = m_useDepth ? VK_TRUE : VK_FALSE;
-        depthStencil.depthWriteEnable = m_useDepth ? VK_TRUE : VK_FALSE;
-        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
+    depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    if(m_depthTest == DepthTest::none) {
+        depthStencil.depthTestEnable = VK_FALSE;
+    } else {
+        if(!output.hasDepthAttachment(m_subPassIndex)) {
+            throw std::runtime_error("RENDER STEP ERROR: Depth test cannot be enabled, because no depth attachment has been added.");
+        }
+        depthStencil.depthTestEnable = VK_TRUE;
+        depthStencil.depthWriteEnable = m_depthTest == DepthTest::readAndWrite ? VK_TRUE : VK_FALSE;
         depthStencil.depthBoundsTestEnable = VK_FALSE;
         depthStencil.minDepthBounds = 0.0f;
         depthStencil.maxDepthBounds = 1.0f;
+        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
         depthStencil.stencilTestEnable = VK_FALSE;
         depthStencil.front = {};
         depthStencil.back = {};
-        pipelineInfo.pDepthStencilState = &depthStencil;
-    } else {
-        pipelineInfo.pDepthStencilState = nullptr;
     }
+    pipelineInfo.pDepthStencilState = &depthStencil;
 
     //color blending
     auto numColorAttachments = output.getNumSubPassColorAttachments(subPassIndex);
@@ -250,7 +252,7 @@ void RenderStep::initRenderStep(RenderOutput &output, uint32_t subPassIndex) {
             colorBlendAttachments[i].dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
             colorBlendAttachments[i].colorBlendOp = VK_BLEND_OP_ADD;
             colorBlendAttachments[i].srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            colorBlendAttachments[i].dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            colorBlendAttachments[i].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
             colorBlendAttachments[i].alphaBlendOp = VK_BLEND_OP_ADD;
         } else {
             colorBlendAttachments[i].blendEnable = VK_FALSE;
@@ -309,6 +311,10 @@ void RenderStep::initRenderStep(RenderOutput &output, uint32_t subPassIndex) {
     if(vkCreateGraphicsPipelines(m_context->getDevice(), VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_pipeline) != VK_SUCCESS) {
         throw std::runtime_error("RENDER STEP ERROR: Could not create graphics pipeline");
     }
+}
+
+void RenderStep::setDrawCollector(std::shared_ptr<DrawCollector> &drawCollector) {
+    m_drawCollector = drawCollector;
 }
 
 ComputeStep::ComputeStep(std::shared_ptr<Context> &context, uint32_t numFramesInFlight)

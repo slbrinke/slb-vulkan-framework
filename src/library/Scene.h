@@ -27,6 +27,13 @@ public:
     ~Scene() = default;
 
     /**
+     * Return the camera to render the scene through.
+     * 
+     * @return pointer to the camera
+     */
+    std::shared_ptr<Camera> &getCamera();
+
+    /**
      * Return the total size of the space occupied by elements of the scene.
      * 
      * The center is assumed to be at world origin.
@@ -42,9 +49,22 @@ public:
      */
     glm::vec3 getBackgroundColor();
 
+    /**
+     * Check if an environment map has been assigned.
+     * 
+     * @return true if the scene has an environment map
+     */
     bool hasEnvironmentMap();
 
-    float getEnvironmentMapOffset();
+    /**
+     * Return the SceneNode storing the environment map.
+     * 
+     * Update the model matrix of the node, using the current state of the camera,
+     * so the sphere that the hdri is projected onto is always behind all other geometry.
+     * 
+     * @return pointer to the SceneNode holding the environment sphere with the hdri material
+     */
+    std::unique_ptr<SceneNode> &getEnvironmentMap();
 
     /**
      * Return the total numbers of different components of the scene.
@@ -52,6 +72,13 @@ public:
      * Including the number of materials, light sources, and textures extracted from the scene graph.
      */
     std::vector<uint32_t> getSceneCounts();
+
+    /**
+     * Return the root node of the scene graph.
+     * 
+     * @return pointer to the root SceneNode
+     */
+    std::unique_ptr<SceneNode> &getRootNode();
 
     /**
      * Return the maximum number of plant modules in the scene.
@@ -160,41 +187,6 @@ public:
     void updateUniforms(std::vector<DescriptorSet> &descriptorSets, uint32_t frameIndex);
 
     /**
-     * Record draw calls for all meshes in the scene graph.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw commands
-     * @param pipelineLayout pipeline layout of the current render step
-     * @param numInstances number of instances rendered for each mesh
-     */
-    void renderMeshes(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, uint32_t numInstances = 1);
-
-    /**
-     * Record the draw command for a screen-aligned quad.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw command
-     */
-    void renderScreenQuad(VkCommandBuffer commandBuffer);
-
-    /**
-     * Record the draw command for the environment map.
-     * 
-     * The predetermined hdri image is displayed on a sphere enveloping the scene.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw command
-     */
-    void renderEnvironmentMap(VkCommandBuffer commandBuffer);
-
-    /**
-     * Record draw calls for the proxy geometry of each light source in the scene graph.
-     * 
-     * Serves as the second step for a deferred renderer.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw command
-     * @param pipelineLayout pipeline layout of the current render step
-     */
-    void renderLightProxies(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout);
-
-    /**
      * Destroy all vulkan components.
      * 
      * Calls cleanUp function for all meshes in the scene graph.
@@ -203,6 +195,9 @@ public:
 private:
     /**
      * Initialize the mesh and material in a given scene node.
+     * Collect material, texture, and light data for uniform buffers
+     * and initialize indices to reference in the shader.
+     * Update scene size according to scene node bounding box.
      * 
      * Recursively called for all child nodes.
      * 
@@ -222,16 +217,12 @@ private:
     uint32_t m_numMaterials = 0; /**< Number of materials applied throughout the scene graph */
     std::vector<MaterialUniforms> m_materialUniforms; /**< Uniform data for all materials in the scene */
     uint32_t m_numTextures = 0; /**< Number of textures attached to the materials */
-    std::vector<Image> m_textures; /**< Texture images required by the materials */
+    std::vector<std::shared_ptr<Image>> m_textures; /**< Texture images required by the materials */
 
-    bool m_hasEnvMap = false; /**< Stores whether an environment map has been assigned */
-    std::string m_envMapFile = ""; /**< Name of the image file containing the hdri environment map */
-    float m_envMapOffset = 0.0f; /**< Horizontal offset of the envrionment map */
+    std::unique_ptr<SceneNode> m_envMapNode; /**< SceneNode with environment map sphere and material with hdri texture */
 
     uint32_t m_numLights = 0; /**< Number of light sources in the scene graph */
     std::vector<LightUniforms> m_lightUniforms; /**< Uniform data for all lights in the scene */
-
-    std::vector<std::shared_ptr<Mesh>> m_defaultMeshes; /**< Default meshes required for deferred rendering */
 
     uint32_t m_numNodes = 0; /**< Number of nodes in the scene */
     std::vector<Node> m_nodes; /**< List of nodes provided to shaders */

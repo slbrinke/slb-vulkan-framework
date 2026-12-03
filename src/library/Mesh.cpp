@@ -205,7 +205,7 @@ glm::vec3 Mesh::getTangent(uint32_t i0, uint32_t i1, uint32_t i2) {
 
 void Mesh::createBuffers(std::shared_ptr<Context> &context) {
     if(m_hasBuffers) {
-        throw std::runtime_error("MESH ERROR: Buffers have already been created.");
+        return;
     }
 
     VkBuffer stagingBuffer;

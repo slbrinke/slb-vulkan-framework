@@ -2,46 +2,10 @@
 
 Scene::Scene(std::shared_ptr<Camera> &camera) : m_camera(camera) {
     m_rootNode = std::make_unique<SceneNode>();
+}
 
-    //screen quad
-    m_defaultMeshes.emplace_back(std::make_shared<Mesh>());
-    m_defaultMeshes[0]->addVertex(
-        glm::vec3(-1.0f, -1.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f),
-        glm::vec2(0.0f, 0.0f),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
-    m_defaultMeshes[0]->addVertex(
-        glm::vec3(1.0f, -1.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f),
-        glm::vec2(1.0f, 0.0f),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
-    m_defaultMeshes[0]->addVertex(
-        glm::vec3(1.0f, 1.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f),
-        glm::vec2(1.0f, 1.0f),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
-    m_defaultMeshes[0]->addVertex(
-        glm::vec3(-1.0f, 1.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f),
-        glm::vec2(0.0f, 1.0f),
-        glm::vec3(1.0f, 0.0f, 0.0f)
-    );
-    m_defaultMeshes[0]->addIndex(0);
-    m_defaultMeshes[0]->addIndex(1);
-    m_defaultMeshes[0]->addIndex(2);
-    m_defaultMeshes[0]->addIndex(2);
-    m_defaultMeshes[0]->addIndex(3);
-    m_defaultMeshes[0]->addIndex(0);
-    //point light sphere
-    m_defaultMeshes.emplace_back(std::make_shared<Mesh>());
-    m_defaultMeshes[1]->addSphere(glm::vec3(0.0f), 1.0f, 30);
-    //spot light cone
-    m_defaultMeshes.emplace_back(std::make_shared<Mesh>());
-    m_defaultMeshes[2]->addCone(glm::vec3(0.0f, -1.0f, 0.0f), 1.0f, 1.0f, 30);
-    
+std::shared_ptr<Camera> &Scene::getCamera() {
+    return m_camera;
 }
 
 glm::vec3 Scene::getSize() {
@@ -53,11 +17,16 @@ glm::vec3 Scene::getBackgroundColor() {
 }
 
 bool Scene::hasEnvironmentMap() {
-    return m_hasEnvMap;
+    return m_envMapNode != nullptr;
 }
 
-float Scene::getEnvironmentMapOffset() {
-    return m_envMapOffset;
+std::unique_ptr<SceneNode> &Scene::getEnvironmentMap() {
+    if(m_envMapNode) {
+        m_envMapNode->setPosition(m_camera->getPosition());
+        m_envMapNode->setScale(m_camera->getFar());
+    }
+
+    return m_envMapNode;
 }
 
 std::vector<uint32_t> Scene::getSceneCounts() {
@@ -69,6 +38,10 @@ std::vector<uint32_t> Scene::getSceneCounts() {
         m_maxNodesPerModule, m_maxModuleOrder
     };
     return counts;
+}
+
+std::unique_ptr<SceneNode> &Scene::getRootNode() {
+    return m_rootNode;
 }
 
 uint32_t Scene::getMaxPlantModules() {
@@ -107,9 +80,17 @@ void Scene::addSceneNode(std::unique_ptr<SceneNode> &sceneNode) {
 }
 
 void Scene::addEnvironmentMap(std::string fileName, float phi) {
-    m_envMapFile = fileName;
-    m_envMapOffset = phi / 360.0f;
-    m_hasEnvMap = true;
+    if(m_envMapNode) {
+        m_envMapNode.reset();
+    }
+    m_envMapNode = std::make_unique<SceneNode>();
+    m_envMapNode->rotate(phi, glm::vec3(0.0f, 1.0f, 0.0f));
+    auto envMapMat = std::make_shared<Material>();
+    envMapMat->setShadingMode(Material::ShadingMode::none);
+    envMapMat->setDiffuseTexture(fileName);
+    auto &sphere = std::make_shared<Mesh>();
+    sphere->addSphere(glm::vec3(0.0f), 1.0f, 30);
+    m_envMapNode->addMesh(sphere, envMapMat);
 }
 
 void Scene::addSun(float theta, float phi, glm::vec3 color, float intensity) {
@@ -138,9 +119,8 @@ void Scene::addPlants(std::unique_ptr<PlantSpecies> &plantSpecies) {
 }
 
 void Scene::init(std::shared_ptr<Context> &context, std::vector<DescriptorSet> &descriptorSets) {
-    if(m_hasEnvMap) {
-        m_textures.emplace_back(context, m_envMapFile);
-        m_numTextures++;
+    if(m_envMapNode) {
+        initSceneNode(context, m_envMapNode);
     }
 
     initSceneNode(context, m_rootNode);
@@ -150,12 +130,8 @@ void Scene::init(std::shared_ptr<Context> &context, std::vector<DescriptorSet> &
     std::vector<uint32_t> sceneCounts = getSceneCounts();
     descriptorSets[1].addBuffer("SceneCounts", VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sceneCounts.size() * sizeof(uint32_t), true, sceneCounts.data());
 
-    std::vector<VkImageView> textureImageViews;
-    for(auto &texture : m_textures) {
-        textureImageViews.emplace_back(texture.getView());
-    }
-    descriptorSets[1].addImages(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textureImageViews);
-
+    descriptorSets[1].addCombinedImageSamplerArray(m_textures, VK_FILTER_LINEAR);
+    
     if(m_numNodes > m_maxNodes) {
         throw std::runtime_error("SCENE ERROR: The scene can only contain a maximum of " + std::to_string(m_maxNodes) + " nodes");
     }
@@ -174,10 +150,6 @@ void Scene::init(std::shared_ptr<Context> &context, std::vector<DescriptorSet> &
             m_plantModules.resize(m_maxPlantModules);
         }
         descriptorSets[2].addBuffer("PlantModules", VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, m_maxPlantModules * sizeof(Module), true, m_plantModules.data());
-    }
-
-    for(auto &mesh : m_defaultMeshes) {
-        mesh->createBuffers(context);
     }
 }
 
@@ -205,22 +177,22 @@ void Scene::initSceneNode(std::shared_ptr<Context> &context, std::unique_ptr<Sce
             m_materialUniforms.emplace_back(mat->getUniformData());
 
             if(mat->hasDiffuseTexture()) {
-                m_textures.emplace_back(context, mat->getDiffuseTexture());
+                m_textures.push_back(std::make_shared<Image>(context, mat->getDiffuseTexture()));
                 m_materialUniforms[m_numMaterials].diffuseTextureIndex = m_numTextures;
                 m_numTextures++;
             }
             if(mat->hasNormalTexture()) {
-                m_textures.emplace_back(context, mat->getNormalTexture());
+                m_textures.push_back(std::make_shared<Image>(context, mat->getNormalTexture()));
                 m_materialUniforms[m_numMaterials].normalTextureIndex = m_numTextures;
                 m_numTextures++;
             }
             if(mat->hasRoughnessTexture()) {
-                m_textures.emplace_back(context, mat->getRoughnessTexture());
+                m_textures.push_back(std::make_shared<Image>(context, mat->getRoughnessTexture()));
                 m_materialUniforms[m_numMaterials].roughnessTextureIndex = m_numTextures;
                 m_numTextures++;
             }
             if(mat->hasMetallicTexture()) {
-                m_textures.emplace_back(context, mat->getMetallicTexture());
+                m_textures.push_back(std::make_shared<Image>(context, mat->getMetallicTexture()));
                 m_materialUniforms[m_numMaterials].metallicTextureIndex = m_numTextures;
                 m_numTextures++;
             }
@@ -235,14 +207,6 @@ void Scene::initSceneNode(std::shared_ptr<Context> &context, std::unique_ptr<Sce
         m_lightUniforms.emplace_back(light->getUniformData(model));
         light->setIndex(m_numLights);
         m_numLights++;
-
-        if(light->isDirectionalLight()) {
-            light->setProxyMesh(m_defaultMeshes[0]);
-        } else if(light->isPointLight()) {
-            light->setProxyMesh(m_defaultMeshes[1]);
-        } else { //spot light
-            light->setProxyMesh(m_defaultMeshes[2]);
-        }
     }
 
     for(auto &child : sceneNode->getChildren()) {
@@ -281,30 +245,14 @@ void Scene::updateUniforms(std::vector<DescriptorSet> &descriptorSets, uint32_t 
     }
 }
 
-void Scene::renderMeshes(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, uint32_t numInstances) {
-    m_rootNode->renderMesh(commandBuffer, pipelineLayout, numInstances);
-}
-
-void Scene::renderScreenQuad(VkCommandBuffer commandBuffer) {
-    m_defaultMeshes[0]->render(commandBuffer, 1);
-}
-
-void Scene::renderEnvironmentMap(VkCommandBuffer commandBuffer) {
-    m_defaultMeshes[1]->render(commandBuffer, 1);
-}
-
-void Scene::renderLightProxies(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout) {
-    m_rootNode->renderLightProxy(commandBuffer, pipelineLayout);
-}
-
 void Scene::cleanUp(std::shared_ptr<Context> &context) {
     m_rootNode->cleanUp(context);
 
-    for(auto &texture : m_textures) {
-        texture.cleanUp(context);
+    if(m_envMapNode) {
+        m_envMapNode->cleanUp(context);
     }
 
-    for(auto &mesh : m_defaultMeshes) {
-        mesh->cleanUp(context);
+    for(auto &texture : m_textures) {
+        texture->cleanUp(context);
     }
 }

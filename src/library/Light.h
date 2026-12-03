@@ -33,6 +33,17 @@ struct LightUniforms {
 class Light {
 public:
     /**
+     * Light type used to choose proxy geometry in the renderer.
+     * On the GPU side it suffices to distinguish light types via range and opening angle.
+     */
+    enum class Type {
+        directionalLight,
+        pointLight,
+        spotLight,
+        numTotal
+    };
+
+    /**
      * Create a light source with specified position and direction.
      * 
      * The parameters are interpreted in local coordiantes of the SceneNode the light is attached to.

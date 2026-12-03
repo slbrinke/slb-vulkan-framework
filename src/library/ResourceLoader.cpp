@@ -1,7 +1,7 @@
 #include "ResourceLoader.h"
 
 std::vector<char> ResourceLoader::loadFile(const std::string &fileName) {
-    std::ifstream file("../resources/shaders/spir-v/" + fileName, std::ios::ate | std::ios::binary);
+    std::ifstream file(std::string(RESOURCE_DIR) + "/shaders/spir-v/" + fileName, std::ios::ate | std::ios::binary);
     if(!file.is_open()) {
         throw std::runtime_error("RESOURCE LOADER ERROR: Could not read file: " + fileName);
     }
@@ -18,7 +18,7 @@ std::vector<char> ResourceLoader::loadFile(const std::string &fileName) {
 }
 
 void ResourceLoader::findRequiredDescriptorSets(const std::string &fileName, std::vector<uint32_t> &requiredDescriptorSets) {
-    std::ifstream file("../resources/shaders/" + fileName, std::ios::ate | std::ios::binary);
+    std::ifstream file(std::string(RESOURCE_DIR) + "/shaders/" + fileName, std::ios::ate | std::ios::binary);
     if(!file.is_open()) {
         throw std::runtime_error("RESOURCE LOADER ERROR: Could not read file: " + fileName);
     }
@@ -73,7 +73,7 @@ std::string ResourceLoader::compileShader(const std::string &fileName, std::vect
     auto periodPos = fileName.find_last_of('.');
 
     //load input file
-    std::ifstream inputFile("../resources/shaders/" + fileName, std::ios::ate | std::ios::binary);
+    std::ifstream inputFile(std::string(RESOURCE_DIR) + "/shaders/" + fileName, std::ios::ate | std::ios::binary);
     if(!inputFile.is_open()) {
         throw std::runtime_error("RESOURCE LOADER ERROR: Could not read file: " + fileName);
     }
@@ -81,7 +81,7 @@ std::string ResourceLoader::compileShader(const std::string &fileName, std::vect
     //write to output file
     std::ofstream outputFile;
     auto isolatedName = fileName.substr(slashPos + 1, fileName.length() - slashPos - 1);
-    outputFile.open("../resources/shaders/used/" + isolatedName, std::ios::out);
+    outputFile.open(std::string(RESOURCE_DIR) + "/shaders/used/" + isolatedName, std::ios::out);
 
     inputFile.seekg(0);
     std::string line;
@@ -154,6 +154,7 @@ std::string ResourceLoader::getDescriptorText(std::string descriptorName, uint32
     } else if(descriptorName == "Materials") {
         return std::string("struct Material {\n")
         + "   vec3 color;\n"
+        + "   float alpha;\n"
         + "   float roughness;\n"
         + "   float metallic;\n"
         + "   float specular;\n"
@@ -165,8 +166,7 @@ std::string ResourceLoader::getDescriptorText(std::string descriptorName, uint32
         + "   int normalTextureIndex;\n"
         + "   int roughnessTextureIndex;\n"
         + "   int metallicTextureIndex;\n"
-        + "   float pad1;\n"
-        + "   float pad2;\n"
+        + "   uint shadingMode;\n"
         + "};\n\n"
         + "layout(set = " + std::to_string(setIndex) + ", binding = 0) uniform MaterialUniforms {\n"
         + "   Material materials[" + std::to_string(sceneCounts[0]) + "];\n"
@@ -192,12 +192,13 @@ std::string ResourceLoader::getDescriptorText(std::string descriptorName, uint32
         + "layout(set = " + std::to_string(setIndex) + ", binding = 3) buffer CurrentSceneCountBuffer {\n"
         + "   uint currSceneCounts[];\n"
         + "};\n\n";
-    } else if(descriptorName == "Textures") {
+    } else if(descriptorName == "Textures" && sceneCounts[2] > 0) {
         return std::string("layout(set = " + std::to_string(setIndex) + ", binding = 4) uniform sampler2D materialTextures[" + std::to_string(sceneCounts[2]) + "];\n\n");
     } else if(descriptorName == "SceneNodeConstants") {
         return std::string("layout(push_constant, std430) uniform SceneNodeConstants {\n")
         + "   mat4 model;\n"
         + "   uint currentIndex;\n"
+        + "   uint renderFlags;\n"
         + "};\n\n";
     } else if(descriptorName == "Nodes") {
         return std::string("struct Node {\n")
@@ -316,7 +317,7 @@ void ResourceLoader::loadModel(const std::string &fileName, std::unique_ptr<Scen
 
     size_t startPos, endPos;
 
-    std::ifstream mtlFile("../resources/models/" + fileName + ".mtl", std::ios::ate | std::ios::binary);
+    std::ifstream mtlFile(std::string(RESOURCE_DIR) + "/models/" + fileName + ".mtl", std::ios::ate | std::ios::binary);
     if(!mtlFile.is_open()) {
         throw std::runtime_error("RESOURCE LOADER ERROR: Could not read file: " + fileName + ".mtl");
     }
@@ -360,7 +361,7 @@ void ResourceLoader::loadModel(const std::string &fileName, std::unique_ptr<Scen
     }
     mtlFile.close();
 
-    std::ifstream objFile("../resources/models/" + fileName + ".obj", std::ios::ate | std::ios::binary);
+    std::ifstream objFile(std::string(RESOURCE_DIR) + "/models/" + fileName + ".obj", std::ios::ate | std::ios::binary);
     if(!objFile.is_open()) {
         throw std::runtime_error("RESOURCE LOADER ERROR: Could not read file: " + fileName + ".obj");
     }

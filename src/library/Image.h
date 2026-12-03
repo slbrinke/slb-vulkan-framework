@@ -22,18 +22,57 @@ public:
      * 
      * @param width width of the image in number of pixels
      * @param height height of the image in number of pixels
-     * @param usage vulkan flags indicated the purpose of the image
+     * @param usage vulkan flags indicating the purpose of the image
+     * @param sampleCount vulkan flag indicating the number of samples stored per pixel
      */
-    Image(uint32_t width, uint32_t height, VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT);
+    Image(uint32_t width, uint32_t height, VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT, VkSampleCountFlagBits sampleCount = VK_SAMPLE_COUNT_1_BIT);
 
+    /**
+     * Create an image by loading it from a file.
+     * 
+     * @param context pointer to the vulkan context
+     * @param fileName name of an image file in the resources/textures folder
+     */
     Image(std::shared_ptr<Context> &context, const std::string &fileName);
 
     ~Image();
 
     /**
+     * Return the width of the image.
+     * 
+     * @return image width in number of pixels
+     */
+    std::uint32_t getWidth();
+
+    /**
+     * Return the height of the image.
+     * 
+     * @return image height in number of pixels
+     */
+    std::uint32_t getHeight();
+
+    /**
+     * Return the number of layers of the image.
+     * 
+     * For a two-dimensional image the value is one.
+     * For an image array the value is the array size.
+     * 
+     * @return number of layers
+     */
+    std::uint32_t getNumLayers();
+
+    /**
      * Return the format of the image values.
      */
     VkFormat getFormat();
+
+    /**
+     * Return the image aspect flag.
+     * 
+     * For a color image the typical value is VK_IMAGE_ASPECT_COLOR_BIT.
+     * For a depth map the typical value is VK_IMAGE_ASPECT_DEPTH_BIT.
+     */
+    VkImageAspectFlags getAspectMask();
 
     /**
      * Return the main layout of the image.
@@ -55,6 +94,11 @@ public:
     VkImageLayout getFinalLayout();
 
     /**
+     * Return the number of samples stored per pixel.
+     */
+    VkSampleCountFlagBits getSampleCount();
+
+    /**
      * Return the vulkan image view as an interface to access the image data.
      * 
      * Necessary for shader access to the image.
@@ -69,6 +113,13 @@ public:
      * @return true if the vulkan handle, memory, and image view have been initialized
      */
     bool hasHandle();
+
+    /**
+     * Check if a set of image views has already been created.
+     * 
+     * @return true if the image has at least one VkImageView
+     */
+    bool hasViews();
 
     /**
      * Return multisampling status.
@@ -140,11 +191,11 @@ public:
     void addUsage(VkImageUsageFlags usage);
 
     /**
-     * Turn the image into a multisampled one.
+     * Change the number of samples stored per pixel.
      * 
-     * If enabled multiple samples are stored for each pixel.
+     * If the number of samples is not VK_SAMPLE_COUNT_1_BIT 
      */
-    void enableMultisampling();
+    void setSampleCount(VkSampleCountFlagBits sampleCount);
 
     /**
      * Create vulkan representation of the image.
@@ -233,7 +284,7 @@ private:
     VkImageLayout m_initial = VK_IMAGE_LAYOUT_UNDEFINED; /**< Initial image layout at the beginning of a renderpass (relevant for ouput images) */
     VkImageLayout m_final = VK_IMAGE_LAYOUT_UNDEFINED; /**< Final image layout at the end of a renderpass (relevant for output images) */
 
-    bool m_useMultisampling = false; /**< If true multiple samples are stored for each pixel */
+    VkSampleCountFlagBits m_sampleCount = VK_SAMPLE_COUNT_1_BIT; /**< Vulkan flags indicating the number of samples stored per pixel */
 
     std::vector<VkImage> m_handles; /**< Vulkan handles of the created images */
     std::vector<VkDeviceMemory> m_memory; /**< Memory containing the image data */

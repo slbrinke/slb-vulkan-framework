@@ -6,6 +6,7 @@
 #include "DescriptorSet.h"
 #include "RenderOutput.h"
 #include "Mesh.h"
+#include "DrawCollector.h"
 
 /**
  * Individual step within a rendering or compute process.
@@ -26,6 +27,13 @@ public:
      * @return vulkan handle of the pipeline layout
      */
     VkPipelineLayout getPipelineLayout();
+
+    /**
+     * Return the name describing the purpose of this step in the pipeline.
+     * 
+     * @return name of the step
+     */
+    std::string getName();
 
     /**
      * Change the name displayed as debug label.
@@ -97,17 +105,6 @@ protected:
 
     VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE; /**< Vulkan pipeline layout encompassing descriptor sets and push constants */
     VkPipeline m_pipeline = VK_NULL_HANDLE; /**< Vulkan pipeline containing all relevant settings and components of the render step */
-
-};
-
-/**
- * Render mode dictating the type of draw call executed in a render step.
- */
-enum RenderMode {
-    renderMeshes, /**< Instanced render call for each mesh in the scene */
-    renderLightProxies, /**< Deferred rendering of proxy geometry for each light source in the scene */
-    renderEnvMap, /**< Environment map displayed on a sphere around the camera */
-    renderInstancedPoint /**< Simple instanced render call with a dummy mesh containing a single vertex */
 };
 
 /**
@@ -118,18 +115,24 @@ enum RenderMode {
  */
 class RenderStep : public Step {
 public:
+    /**
+     * Type of depth test used in a RenderStep.
+     */
+    enum class DepthTest {
+        none, /**< No fragments are discarded */
+        readOnly, /**< Fragments are discarded, but new depth is not written to the depth attachment */
+        readAndWrite /**< Fragments are discarded and new depth values are written to the attachment */
+    };
+
     RenderStep(std::shared_ptr<Context> &context, uint32_t numFramesInFlight);
     ~RenderStep() = default;
 
     /**
-     * Return the type of draw call executed in the render step.
+     * Return the DrawCollector used to record the necessary drawcalls in this RenderStep.
+     * 
+     * @return pointer to the drawcall collector
      */
-    RenderMode getRenderMode();
-
-    /**
-     * Return the number of instances of the draw call.
-     */
-    uint32_t getRenderSize();
+    std::shared_ptr<DrawCollector> &getDrawCollector();
 
     /**
      * Return the index of the render output this step renders to.
@@ -142,19 +145,22 @@ public:
     uint32_t getSubPassIndex();
 
     /**
-     * Change the type of draw call executed by this render step.
-     * 
-     * @param mode type of draw call
-     * @param size number of instances rendered of each mesh
-     */
-    void setRenderMode(RenderMode mode, uint32_t size = 1);
-
-    /**
      * Change the type of primitives rendered by this render step.
      * 
      * Typical values include VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_PRIMITIVE_TOPOLOGY_POINT_LIST, etc.
+     * 
+     * @param topology primitive type assembled from vertex data
      */
     void setPrimitiveTopology(VkPrimitiveTopology topology);
+
+    /**
+     * Change the type of depth test used during this render step.
+     * 
+     * The different modes distinguish enabled depth test for both read and write.
+     * 
+     * @param depthTest depth test mode
+     */
+    void setDepthTest(DepthTest depthTest);
 
     /**
      * Change the culling settings for rendering.
@@ -184,19 +190,25 @@ public:
      */
     void initRenderStep(RenderOutput &output, uint32_t subPassIndex);
 
+    /**
+     * Change the DrawCollector used to record the necessary drawcalls in this RenderStep.
+     * 
+     * @param drawCollector pointer to the draw collector
+     */
+    void setDrawCollector(std::shared_ptr<DrawCollector> &drawCollector);
+
 private:
 
     VkPrimitiveTopology m_primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; /**< Topology dictating how primitives are assembled for the rendered geometry */
     VkCullModeFlags m_cullMode = VK_CULL_MODE_NONE; /**< Culling settings */
     bool m_useDepth = true; /**< If true depth testing is enabled in the vulkan pipeline */
+    DepthTest m_depthTest = DepthTest::none; /**< Type of depth test used in the vulkan pipeline */
     bool m_useBlending = false; /**< If true blending is enabled in the vulkan pipeline */
-
-    RenderMode m_renderMode = renderMeshes; /**< Type of draw call executed as the main command */
-    uint32_t m_renderSize = 1; /**< Number of instances rendered of each mesh */
 
     uint32_t m_outputIndex = 0; /**< Index of the output this step renders to within the renderer */
     uint32_t m_subPassIndex = 0; /**< Index of the subpass within the render output */
-    
+
+    std::shared_ptr<DrawCollector> m_drawCollector = nullptr; /**< DrawCollector used to record all necessary drawcalls in this RenderStep */
 };
 
 /**

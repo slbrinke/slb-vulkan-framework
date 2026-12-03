@@ -12,7 +12,8 @@
  */
 struct SceneNodeConstants {
     glm::mat4 model; /**< Model matrix transforming local coordiantes to world coordinates */
-    uint32_t currentIndex; /**< Index of a relevant component e.g. material, light source, etc. */
+    std::uint32_t currentIndex; /**< Index of a relevant component e.g. material, light source, etc. */
+    std::uint32_t renderFlags;
 };
 
 /**
@@ -145,29 +146,6 @@ public:
      * @param child Unique pointer to the scene node added as a child.
      */
     void addChild(std::unique_ptr<SceneNode> &child);
-
-    /**
-     * Render the attached mesh.
-     * 
-     * Recursively called for all child nodes.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw command
-     * @param pipelineLayout pipeline layout of the current render step
-     * @param numInstances number of instances rendered for the mesh
-     * @param parentModel model matrix of the parent node
-     */
-    void renderMesh(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, uint32_t numInstances, glm::mat4 parentModel = glm::mat4(1.0f));
-
-    /**
-     * Render the proxy geometry of the attached light source.
-     * 
-     * Recursively called for all child nodes.
-     * 
-     * @param commandBuffer graphics command buffer receiving the draw command
-     * @param pipelineLayout pipeline layout of the current render step
-     * @param parentModel model matrix of the parent node
-     */
-    void renderLightProxy(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, glm::mat4 parentModel = glm::mat4(1.0f));
 
     /**
      * Destroy all vulkan components.

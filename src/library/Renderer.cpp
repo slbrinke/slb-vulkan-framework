@@ -1,6 +1,6 @@
 #include "Renderer.h"
 
-Renderer::Renderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene)
+Renderer::Renderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene, Renderer::MsaaMode msaaMode)
 : m_context(context), m_scene(scene) {
     createSwapChain();
 
@@ -9,10 +9,7 @@ Renderer::Renderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &sc
     m_currTime = static_cast<float>(glfwGetTime());
     m_prevTime = m_currTime;
 
-    m_pointMesh = std::make_shared<Mesh>();
-    m_pointMesh->addVertex(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec2(0.0f), glm::vec3(0.0f));
-    m_pointMesh->addIndex(0);
-    m_pointMesh->createBuffers(m_context);
+    setMsaaMode(msaaMode);
 }
 
 Renderer::~Renderer() {
@@ -149,6 +146,16 @@ void Renderer::createCommandBuffers() {
         throw std::runtime_error("RENDERER ERROR: Could not create compute command buffers");
     }
 
+    // VkQueryPoolCreateInfo queryPoolInfo{};
+    // queryPoolInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    // // queryPoolInfo.flags = VK_QUERY_POOL_CREATE_RESET_BIT_KHR;
+    // queryPoolInfo.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
+    // queryPoolInfo.queryCount = m_numSwapChainImages * m_renderSteps.size();
+    // queryPoolInfo.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+    // if(vkCreateQueryPool(m_context->getDevice(), &queryPoolInfo, nullptr, &m_queryPool) != VK_SUCCESS) {
+    //     throw std::runtime_error("RENDER STEP ERROR: Could not create pipeline statistics query pool.");
+    // }
+
     std::cout << "   RENDERER: Created command buffers" << std::endl;
 
 }
@@ -180,13 +187,44 @@ void Renderer::createSyncObjects() {
     std::cout << "   RENDERER: Created synchronization objects" << std::endl;
 }
 
+void Renderer::enableShadows() {
+    m_renderShadows = true;
+}
+
+void Renderer::setMsaaMode(MsaaMode mode) {
+    switch(mode) {
+        case MsaaMode::sixteenSamples:
+            if(m_context->sampleCountSupported(VK_SAMPLE_COUNT_16_BIT)) {
+                m_msaaMode = MsaaMode::sixteenSamples;
+                m_msaaSampleCount = VK_SAMPLE_COUNT_16_BIT;
+                break;
+            }
+        case MsaaMode::eightSamples:
+            if(m_context->sampleCountSupported(VK_SAMPLE_COUNT_8_BIT)) {
+                m_msaaMode = MsaaMode::eightSamples;
+                m_msaaSampleCount = VK_SAMPLE_COUNT_8_BIT;
+                break;
+            }
+        case MsaaMode::fourSamples:
+            if(m_context->sampleCountSupported(VK_SAMPLE_COUNT_4_BIT)) {
+                m_msaaMode = MsaaMode::fourSamples;
+                m_msaaSampleCount = VK_SAMPLE_COUNT_4_BIT;
+                break;
+            }
+        default:
+            m_msaaMode = MsaaMode::none;
+            m_msaaSampleCount = VK_SAMPLE_COUNT_1_BIT;
+            break;
+    }
+}
+
 void Renderer::update() {
     uint32_t frameIndex = m_currentFrame % m_numSwapChainImages;
 
     //update uniforms
     RendererUniforms rendererUniforms {
         m_scene->hasEnvironmentMap() ? uint32_t(1) : uint32_t(0),
-        m_scene->getEnvironmentMapOffset(),
+        0.0f, // m_scene->getEnvironmentMapOffset(),
         m_renderShadows ? uint32_t(1) : uint32_t(0),
         m_shadowMapSize,
         glm::pi<float>(),
@@ -321,7 +359,7 @@ void Renderer::dispatchComputeIterated(uint32_t numIterations, uint32_t numInvoc
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
     SceneNodeConstants constants{
-        glm::mat4(1.0f), 0
+        glm::mat4(1.0f), 0, 0
     };
 
     for(uint32_t i=0; i<numIterations; i++) {
@@ -448,10 +486,12 @@ void Renderer::recordGraphicsCommandBuffer() {
     uint32_t frameIndex = m_currentFrame % m_numSwapChainImages;
     auto commandBuffer = m_graphicsCommandBuffers[frameIndex];
 
+    // vkCmdResetQueryPool(commandBuffer, m_queryPool, frameIndex * m_renderSteps.size(), m_renderSteps.size());
+    // std::uint32_t queryIndex = frameIndex * m_renderSteps.size();
+
     uint32_t outputIndex = 0;
     uint32_t subPassIndex = 0;
     m_renderOutput[outputIndex].start(commandBuffer, frameIndex);
-
 
     for(auto &renderStep : m_renderSteps) {
         if(renderStep.getOutputIndex() > outputIndex) {
@@ -466,29 +506,33 @@ void Renderer::recordGraphicsCommandBuffer() {
         }
 
         renderStep.start(commandBuffer, frameIndex);
-        switch(renderStep.getRenderMode()) {
-            case renderMeshes:
-                m_scene->renderMeshes(commandBuffer, renderStep.getPipelineLayout(), renderStep.getRenderSize());
-                break;
-            case renderLightProxies:
-                m_scene->renderLightProxies(commandBuffer, renderStep.getPipelineLayout());
-                break;
-            case renderEnvMap:
-                m_scene->renderEnvironmentMap(commandBuffer);
-                break;
-            case renderInstancedPoint:
-                m_pointMesh->render(commandBuffer, renderStep.getRenderSize());
-                break;
-            default:
-                break;
+
+        // vkCmdBeginQuery(commandBuffer, m_queryPool, queryIndex, 0);
+
+        if(auto &drawCollector = renderStep.getDrawCollector()) {
+            drawCollector->update(commandBuffer, renderStep.getPipelineLayout());
+            drawCollector->draw();
         }
+
+        // vkCmdEndQuery(commandBuffer, m_queryPool, queryIndex);
+        // queryIndex++;
+
         renderStep.end(commandBuffer);
     }
     m_renderOutput[outputIndex].end(commandBuffer);
+
+    // std::uint32_t queryResults[30];
+    // vkGetQueryPoolResults(m_context->getDevice(), m_queryPool, frameIndex * m_renderSteps.size(), m_renderSteps.size(), 2 * sizeof(std::uint32_t) * m_renderSteps.size(), &queryResults, 0, VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+    // for(size_t i=0; i<m_renderSteps.size(); i++) {
+    //     std::cout << m_renderSteps[i].getName() << ": ";
+    //     if(queryResults[2 * i + 1] > 0) {
+    //         std::cout << queryResults[2 * i];
+    //     }
+    //     std::cout << std::endl;
+    // }
 }
 
 void Renderer::cleanUp() {
-    m_pointMesh->cleanUp(m_context);
     for(uint32_t i=0; i<m_numSwapChainImages; i++) {
         vkDestroySemaphore(m_context->getDevice(), m_imageAvailableSemaphores[i], nullptr);
         vkDestroySemaphore(m_context->getDevice(), m_computeFinishedSemaphores[i], nullptr);

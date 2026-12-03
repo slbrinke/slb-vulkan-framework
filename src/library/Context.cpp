@@ -55,8 +55,8 @@ float Context::getMaxSamplerAnisotropy() {
     return m_maxSamplerAnisotropy;
 }
 
-VkSampleCountFlagBits Context::getMaxSamples() {
-    return m_maxSamples;
+bool Context::sampleCountSupported(VkSampleCountFlagBits sampleCount) {
+    return (m_availableSampleCounts & sampleCount) > 0;
 }
 
 PFN_vkVoidFunction Context::getExtensionFunction(const char *functionName) {
@@ -415,21 +415,7 @@ void Context::pickPhysicalDevice() {
         m_queueFamilyIndices = findQueueFamilyIndices(m_physicalDevice);
         
         m_maxSamplerAnisotropy = deviceProperties.limits.maxSamplerAnisotropy;
-        VkSampleCountFlags deviceSampleCounts = deviceProperties.limits.framebufferColorSampleCounts & deviceProperties.limits.framebufferDepthSampleCounts;
-        std::vector<VkSampleCountFlagBits> sampleCounts = {
-                VK_SAMPLE_COUNT_1_BIT,
-                VK_SAMPLE_COUNT_2_BIT,
-                VK_SAMPLE_COUNT_4_BIT,
-                VK_SAMPLE_COUNT_8_BIT,
-                VK_SAMPLE_COUNT_16_BIT,
-                VK_SAMPLE_COUNT_32_BIT,
-                VK_SAMPLE_COUNT_64_BIT,
-        };
-        for(auto sampleCount : sampleCounts) {
-            if(deviceSampleCounts & sampleCount) {
-                m_maxSamples = sampleCount;
-            }
-        }
+        m_availableSampleCounts = deviceProperties.limits.framebufferColorSampleCounts & deviceProperties.limits.framebufferDepthSampleCounts;
 
         m_timeStampPeriod = deviceProperties.limits.timestampPeriod;
     }

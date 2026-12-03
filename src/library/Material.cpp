@@ -23,6 +23,7 @@ std::string Material::getName() {
 MaterialUniforms Material::getUniformData() {
     MaterialUniforms matUniforms {
         m_color,
+        m_opacity,
         m_roughness,
         m_metallic,
         m_specular,
@@ -34,9 +35,13 @@ MaterialUniforms Material::getUniformData() {
         -1, //normal texture index initialized in the scene
         -1, //roughness texture index initialized in the scene
         -1, //metallic texture index initialized in the scene
-        0.0f, 0.0f //padding for now
+        static_cast<std::uint32_t>(m_shadingMode),
     };
     return matUniforms;
+}
+
+float Material::getOpacity() {
+    return m_opacity;
 }
 
 bool Material::hasDiffuseTexture() {
@@ -79,12 +84,20 @@ void Material::setName(std::string name) {
     m_name = name;
 }
 
+void Material::setShadingMode(ShadingMode mode) {
+    m_shadingMode = mode;
+}
+
 void Material::setColor(glm::vec3 color) {
     m_color = color;
 }
 
 void Material::setColor(float r, float g, float b) {
     m_color = glm::vec3(r, g, b);
+}
+
+void Material::setOpacity(float alpha) {
+    m_opacity = glm::clamp(alpha, 0.0f, 1.0f);
 }
 
 void Material::setRoughness(float roughness) {
@@ -125,4 +138,27 @@ void Material::setRoughnessTexture(std::string fileName) {
 
 void Material::setMetallicTexture(std::string fileName) {
     m_metallicTextureFile = fileName;
+}
+
+std::shared_ptr<Material> Material::copy() {
+    auto duplicate = std::make_shared<Material>(m_color, m_roughness);
+    duplicate->setOpacity(m_opacity);
+    duplicate->setMetallic(m_metallic);
+    duplicate->setSpecular(m_specular);
+    duplicate->setSpecularTint(m_specularTint);
+    duplicate->setSheen(m_sheen);
+    duplicate->setSheenTint(m_sheenTint);
+    if(hasDiffuseTexture()) {
+        duplicate->setDiffuseTexture(m_diffuseTextureFile);
+    }
+    if(hasNormalTexture()) {
+        duplicate->setNormalTexture(m_normalTextureFile);
+    }
+    if(hasRoughnessTexture()) {
+        duplicate->setRoughnessTexture(m_roughnessTextureFile);
+    }
+    if(hasMetallicTexture()) {
+        duplicate->setMetallicTexture(m_metallicTextureFile);
+    }
+    return duplicate;
 }

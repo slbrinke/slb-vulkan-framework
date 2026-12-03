@@ -116,6 +116,16 @@ public:
     void getLightViewProj(glm::vec3 lightDir, float zMin, float zMax, glm::mat4 &lightView, glm::mat4 &lightProj);
 
     /**
+     * Returns the position of the camera.
+     * 
+     * More precisely the origin of the camera coordinate system.
+     * In trackball mode this is the actual view position, not the center the camera orbits around.
+     * 
+     * @return camera position in world coordinates
+     */
+    glm::vec3 getPosition();
+
+    /**
      * Changes the position of the camera.
      * @param position new position in world coordinates
      */

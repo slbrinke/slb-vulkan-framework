@@ -108,7 +108,7 @@ int main() {
     }
     scene->addSceneNode(lightsNode);
 
-    DeferredRenderer renderer(context, scene);
+    ForwardRenderer renderer(context, scene);
 
     while(!glfwWindowShouldClose(context->getWindow().get())) {
         glfwPollEvents();

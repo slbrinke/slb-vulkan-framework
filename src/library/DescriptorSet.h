@@ -4,6 +4,7 @@
 #include <glm/glm.hpp>
 
 #include "Context.h"
+#include "Image.h"
 
 /**
  * Vulkan representation of an individual shader resource.
@@ -25,9 +26,9 @@ struct Descriptor {
     std::vector<VkDeviceMemory> memory; /**< Memory containing the buffer data */
     std::vector<void*> buffersMapped; /**< Pointers the buffers are mapped to (persistent mapping) */
 
-    uint32_t numImages = 0; /**<  */
-    std::vector<VkImageView> imageViews; /**< Image views the descriptor points to */
-    
+    uint32_t numImages = 0; /**< Size of the image array the descriptor points to */
+    std::vector<std::shared_ptr<Image>> images; /**< Images the descriptor points to */
+    int samplerIndex = -1; /**< Index of the VkSampler in m_samplers used to access the images with type VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER in this descriptor */
 };
 
 /**
@@ -81,25 +82,43 @@ public:
     void addBuffer(std::string name, VkDescriptorType descriptorType, VkDeviceSize bufferSize, bool doubleBinding = false, const void *data = nullptr);
 
     /**
-     * Add an image resource to the descriptor set.
+     * Add an image resource accessed using a sampler to the descriptor set.
      * 
-     * If the descriptorType is VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER and m_imageSampler is VK_NULL_HANDLE, the sampler is created here.
+     * The descriptor type is set to VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER.
      * 
-     * @param descriptorType type distinguishing between VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER and VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-     * @param imageView image view as an interface to access image data
+     * @param image image accessed in the shader via this descriptor
+     * @param samplerFilter filter settings of the sampler used to access the image
      */
-    void addImage(VkDescriptorType descriptorType, VkImageView imageView);
+    void addCombinedImageSampler(std::shared_ptr<Image> &image, VkFilter samplerFilter);
 
     /**
-     * Add set of of images to the descriptor set.
+     * Add a set of images accessed using a sampler to the descriptor set.
      * 
+     * The descriptor type is set to VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER.
      * The set can be declared as an array of images in the shader.
-     * If the descriptorType is VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER and m_imageSampler is VK_NULL_HANDLE, the sampler is created here.
      * 
-     * @param descriptorType type distinguishing between VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER and VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-     * @param imageView image views as interfaces to access image data
+     * @param images list of images added to the array accessed in the shader via this descriptor
+     * @param samplerFilter filter settings of the sampler used to access the images
      */
-    void addImages(VkDescriptorType descriptorType, std::vector<VkImageView> &imageView);
+    void addCombinedImageSamplerArray(std::vector<std::shared_ptr<Image>> &images, VkFilter samplerFilter);
+
+    /**
+     * Add a subpass input attachment to the descriptor set.
+     * 
+     * The descriptor type is set to VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT.
+     * 
+     * @param image image backing the attachment used as subpass input in RenderOutput
+     */
+    void addInputAttachment(std::shared_ptr<Image> &image);
+
+    /**
+     * Add a multisampled image resource to the descriptor set.
+     * 
+     * The descriptor type is set to VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE.
+     * 
+     * @param image image accessed in the shader via this descriptor
+     */
+    void addSampledImage(std::shared_ptr<Image> &image);
 
     /**
      * Initializes descriptor set layout, descriptor pool, and the descriptor sets themselves.
@@ -174,7 +193,7 @@ private:
     VkDescriptorPool m_pool = VK_NULL_HANDLE; /**< Vulkan handle of the descriptor pool the sets are allocated from */
     std::vector<VkDescriptorSet> m_sets; /**< Vulkan handles of the descriptor sets for each frame in flight */
 
-    VkSampler m_imageSampler = VK_NULL_HANDLE; /**< Optional image sampler required for VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER descriptors */
+    std::vector<std::pair<VkFilter, VkSampler>> m_samplers; /** List of image samplers with filter settings required by image resources */
 };
 
 #endif //SLBVULKAN_DESCRIPTORSET_H

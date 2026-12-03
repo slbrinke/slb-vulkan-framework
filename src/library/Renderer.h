@@ -47,6 +47,16 @@ struct SimulationUniforms {
 class Renderer {
 public:
     /**
+     * Rendermode used to set the number of samples per pixel if MSAA is enabled.
+     */
+    enum class MsaaMode {
+        none, /**< One sample per pixel */
+        fourSamples, /**< Four samples per pixel */
+        eightSamples, /**< Eight samples per pixel */
+        sixteenSamples /**< Sixteen samples per pixel */
+    };
+
+    /**
      * Create the base for a renderer.
      * 
      * A new smart pointer to the vulkan context is stored for later use.
@@ -55,8 +65,13 @@ public:
      * @param context pointer to the vulkan context
      * @param scene pointer to the scene that will be visualized
      */
-    Renderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene);
+    Renderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene, Renderer::MsaaMode msaaMode = Renderer::MsaaMode::eightSamples);
     ~Renderer();
+
+    /**
+     * Enable shadow mapping.
+     */
+    void enableShadows();
 
     /**
      * Update relevant data and optional compute simulation.
@@ -74,7 +89,7 @@ public:
      * Sync objects, render steps, render output, and swap chain are destroyed in reverse order of creation.
      * Command buffer are not destroyed, because the command pool will be destroyed in context.cleanUp.
      */
-    void cleanUp();
+    virtual void cleanUp();
 
 protected:
     /**
@@ -127,10 +142,11 @@ protected:
     std::vector<RenderStep> m_renderSteps; /**< Individual rendering steps iterated for every frame */
     std::vector<ComputeStep> m_computeSteps; /**< Individual compute steps iterated for every frame */
 
-    bool m_renderShadows = true; /**< State parameter turning shadow mapping on and off */
+    bool m_renderShadows = false; /**< State parameter turning shadow mapping on and off */
     uint32_t m_shadowMapSize = 1024; /**< Size of all generated shadow maps in number of pixels */
 
-    std::shared_ptr<Mesh> m_pointMesh = nullptr; /**< Dummy mesh with a single point used to instantiate shader storage data */
+    MsaaMode m_msaaMode; /**< MSAA mode determining the anti-aliasing quality */
+    VkSampleCountFlagBits m_msaaSampleCount = VK_SAMPLE_COUNT_1_BIT; /**< Number of samples used for MSAA. Set according to m_msaaMode */
 
     float m_prevTime = 0.0f; /**< Runtime passed until the previous frame in seconds */
     float m_currTime = 0.0f; /**< Runtime passed until the current frame in seconds */
@@ -140,7 +156,11 @@ protected:
     glm::ivec3 m_numVoxels{4}; /**< Number of voxels in each dimension (has to be a power of 2) */
     uint32_t m_numVoxelCandidates = 0; /**< Average number of elements that can be stored per voxel (used to determine voxel buffer size) */
 
+    // VkQueryPool m_queryPool = VK_NULL_HANDLE;
+
 private:
+    void setMsaaMode(MsaaMode mode);
+
     /**
      * Create a swap chain from the vulkan context.
      * 
@@ -214,7 +234,6 @@ private:
 
     uint32_t m_swapChainImageIndex = 0; /**< Index of the current swap chain image */
     bool m_frameBufferResized = false;
-    
 };
 
 #endif //SLBVULKAN_RENDERER_H

@@ -2,8 +2,10 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
-Image::Image(uint32_t width, uint32_t height, VkImageUsageFlags usage)
-: m_width(width), m_height(height), m_usage(usage) {
+#include "path_config.h"
+
+Image::Image(uint32_t width, uint32_t height, VkImageUsageFlags usage, VkSampleCountFlagBits sampleCount)
+: m_width(width), m_height(height), m_usage(usage), m_sampleCount(sampleCount) {
 
 }
 
@@ -15,8 +17,24 @@ Image::~Image() {
 
 }
 
+std::uint32_t Image::getWidth() {
+    return m_width;
+}
+
+std::uint32_t Image::getHeight() {
+    return m_height;
+}
+
+std::uint32_t Image::getNumLayers() {
+    return m_numLayers;
+}
+
 VkFormat Image::getFormat() {
     return m_format;
+}
+
+VkImageAspectFlags Image::getAspectMask() {
+    return m_aspect;
 }
 
 VkImageLayout Image::getLayout() {
@@ -31,6 +49,10 @@ VkImageLayout Image::getFinalLayout() {
     return m_final;
 }
 
+VkSampleCountFlagBits Image::getSampleCount() {
+    return m_sampleCount;
+}
+
 VkImageView Image::getView(uint32_t frame) {
     if(m_views.empty()) {
         throw std::runtime_error("IMAGE ERROR: Image has no view");
@@ -42,8 +64,12 @@ bool Image::hasHandle() {
     return m_handles.size() > 0;
 }
 
+bool Image::hasViews() {
+    return m_views.size() > 0;
+}
+
 bool Image::usesMultisampling() {
-    return m_useMultisampling;
+    return m_sampleCount != VK_SAMPLE_COUNT_1_BIT;
 }
 
 void Image::setNumLayers(uint32_t numLayers) {
@@ -74,9 +100,8 @@ void Image::addUsage(VkImageUsageFlags usage) {
     m_usage |= usage;
 }
 
-void Image::enableMultisampling() {
-    m_useMultisampling = true;
-    m_usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
+void Image::setSampleCount(VkSampleCountFlagBits sampleCount) {
+    m_sampleCount = sampleCount;
 }
 
 void Image::createAndAllocate(std::shared_ptr<Context> &context, uint32_t numFrames) {
@@ -97,7 +122,7 @@ void Image::createAndAllocate(std::shared_ptr<Context> &context, uint32_t numFra
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     imageInfo.usage = m_usage;
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    imageInfo.samples = m_useMultisampling ? context->getMaxSamples() : VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.samples = m_sampleCount;
     imageInfo.flags = 0;
 
     VkMemoryAllocateInfo allocInfo{};
@@ -255,7 +280,7 @@ void Image::loadTexture(std::shared_ptr<Context> &context, const std::string &fi
     //load file contents
     int width, height, numChannels;
     stbi_set_flip_vertically_on_load(true);
-    stbi_uc* pixels = stbi_load(("../resources/textures/" + fileName).c_str(), &width, &height, &numChannels, STBI_rgb_alpha);
+    stbi_uc* pixels = stbi_load((std::string(RESOURCE_DIR) + "/textures/" + fileName).c_str(), &width, &height, &numChannels, STBI_rgb_alpha);
     if(!pixels) {
         throw std::runtime_error("IMAGE ERROR: Could not load file " + fileName);
     }
@@ -291,11 +316,19 @@ void Image::loadTexture(std::shared_ptr<Context> &context, const std::string &fi
 }
 
 void Image::cleanUp(std::shared_ptr<Context> &context) {
-    for(uint32_t m=0; m<m_memory.size(); m++) {
-        vkDestroyImage(context->getDevice(), m_handles[m], nullptr);
-        vkFreeMemory(context->getDevice(), m_memory[m], nullptr);
+    if(hasHandle()) {
+        for(uint32_t m=0; m<m_memory.size(); m++) {
+            vkDestroyImage(context->getDevice(), m_handles[m], nullptr);
+            vkFreeMemory(context->getDevice(), m_memory[m], nullptr);
+        }
+        m_handles.clear();
+        m_memory.clear();
     }
-    for(uint32_t v=0; v<m_views.size(); v++) {
-        vkDestroyImageView(context->getDevice(), m_views[v], nullptr);
+    
+    if(hasViews()) {
+        for(uint32_t v=0; v<m_views.size(); v++) {
+            vkDestroyImageView(context->getDevice(), m_views[v], nullptr);
+        }
+        m_views.clear();
     }
 }

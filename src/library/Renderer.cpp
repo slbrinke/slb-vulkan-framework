@@ -54,6 +54,8 @@ void Renderer::createSwapChain() {
     m_viewport.height = static_cast<float>(m_imageExtent.height);
     m_scissor.extent = m_imageExtent;
 
+    m_scene->getCamera()->setScreenSize(static_cast<int>(m_imageExtent.width), static_cast<int>(m_imageExtent.height));
+
     m_numSwapChainImages = swapChainSupport.capabilities.minImageCount + 1; //number of images being swapped
     if(swapChainSupport.capabilities.maxImageCount > 0 && m_numSwapChainImages > swapChainSupport.capabilities.maxImageCount) {
         m_numSwapChainImages = swapChainSupport.capabilities.maxImageCount;

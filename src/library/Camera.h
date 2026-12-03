@@ -137,6 +137,14 @@ public:
     void setRadius(float radius);
 
     /**
+     * Change the screen resolution.
+     * 
+     * @param width width of the screen in number of pixels
+     * @param height height of the screen in number of pixels
+     */
+    void setScreenSize(int width, int height);
+
+    /**
      * Changes the nearest depth value limiting the view frustum.
      * @param depth smallest visible z-coordinate
      */
@@ -144,7 +152,7 @@ public:
 
     /**
      * Changes the farthest depth value limiting the view frustum.
-     * @param depth greates visible z-coordinate
+     * @param depth greatest visible z-coordinate
      */
     void setFar(float depth);
 

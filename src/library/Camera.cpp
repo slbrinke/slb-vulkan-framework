@@ -131,6 +131,12 @@ void Camera::setRadius(float radius) {
     m_far = 10.0f * m_radius;
 }
 
+void Camera::setScreenSize(int width, int height) {
+    m_screenWidth = width;
+    m_screenHeight = height;
+    m_aspectRatio = static_cast<float>(m_screenWidth) / static_cast<float>(m_screenHeight);
+}
+
 void Camera::setNear(float depth) {
     m_near = depth;
 }

@@ -20,7 +20,13 @@ std::shared_ptr<Camera> camera = nullptr;
 std::shared_ptr<Scene> scene = nullptr;
 
 int main() {
-    context = std::make_shared<Context>(screenWidth, screenHeight, "Vulkan Framework");
+#ifdef NDEBUG
+    bool enableValidationLayers = false;
+#else
+    bool enableValidationLayers = true;
+#endif
+
+    context = std::make_shared<Context>(screenWidth, screenHeight, "Vulkan Framework", enableValidationLayers);
     glfwSetKeyCallback(context->getWindow().get(), keyCallback);
 
     camera = std::make_shared<Camera>(screenWidth, screenHeight, context->getWindow());

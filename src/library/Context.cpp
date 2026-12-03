@@ -1,8 +1,11 @@
 #include "Context.h"
 
-Context::Context(int width, int height, const char* title, bool enableValidationLayers) {
+Context::Context(int width, int height, const char* title, bool enableValidationLayers, std::set<Extension> &additionalExtensions) {
     createWindow(width, height, title);
     createInstance(title, enableValidationLayers);
+    for(auto &extension : additionalExtensions) {
+        m_deviceExtensions.insert(extension);
+    }
     pickPhysicalDevice();
     createLogicalDevice(enableValidationLayers);
     createCommandPool();
@@ -58,6 +61,10 @@ VkSampleCountFlagBits Context::getMaxSamples() {
 
 PFN_vkVoidFunction Context::getExtensionFunction(const char *functionName) {
     return vkGetInstanceProcAddr(m_instance, functionName);
+}
+
+bool Context::deviceExtensionEnabled(Extension deviceExtension) {
+    return m_deviceExtensions.count(deviceExtension) > 0;
 }
 
 uint32_t Context::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) {
@@ -326,13 +333,30 @@ SwapChainSupport Context::querySwapChainSupport(VkPhysicalDevice device) {
     return details;
 }
 
+const char* Context::getExtensionName(Extension extension) {
+    switch(extension) {
+        case Extension::swapChainKhr:
+            return VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        case Extension::hostQueryReset:
+            return VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME;
+        case Extension::createRenderPass2:
+            return VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME;
+        case Extension::depthStencilResolve:
+            return VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME;
+        case Extension::sampleLocations:
+            return VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME;
+        default:
+            throw std::runtime_error("Unkown vulkan device extension.");
+    }
+}
+
 bool Context::isDeviceSuitable(VkPhysicalDevice device) {
     VkPhysicalDeviceProperties deviceProperties;
     vkGetPhysicalDeviceProperties(device, &deviceProperties);
     VkPhysicalDeviceFeatures deviceFeatures;
     vkGetPhysicalDeviceFeatures(device, &deviceFeatures);
 
-    if(deviceProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU || !deviceFeatures.geometryShader) {
+    if(deviceProperties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU || !deviceFeatures.geometryShader || !deviceFeatures.pipelineStatisticsQuery) {
         return false;
     }
 
@@ -345,7 +369,10 @@ bool Context::isDeviceSuitable(VkPhysicalDevice device) {
     vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, nullptr);
     std::vector<VkExtensionProperties> availableExtensions(extensionCount);
     vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, availableExtensions.data());
-    std::set<std::string> requiredExtensions(deviceExtensions.begin(), deviceExtensions.end());
+    std::set<std::string> requiredExtensions;
+    for(auto &extension : m_deviceExtensions) {
+        requiredExtensions.insert(getExtensionName(extension));
+    }
     for(const auto& extension : availableExtensions) {
         requiredExtensions.erase(extension.extensionName);
     }
@@ -426,26 +453,37 @@ void Context::createLogicalDevice(bool enableValidationLayers) {
     deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceInfo.queueCreateInfoCount = static_cast<uint32_t>(queueInfos.size());
     deviceInfo.pQueueCreateInfos = queueInfos.data();
-    VkPhysicalDeviceFeatures deviceFeatures{};
-    deviceFeatures.samplerAnisotropy = VK_TRUE;
-    vkGetPhysicalDeviceFeatures(m_physicalDevice, &deviceFeatures);
-    deviceInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
-    deviceInfo.ppEnabledExtensionNames = deviceExtensions.data();
 
+    std::vector<const char*> deviceExtensionNames;
+    for(auto &extension: m_deviceExtensions) {
+        deviceExtensionNames.push_back(getExtensionName(extension));
+    }
+    deviceInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensionNames.size());
+    deviceInfo.ppEnabledExtensionNames = deviceExtensionNames.data();
+
+    VkPhysicalDeviceFeatures deviceFeatures{};
     VkPhysicalDeviceFeatures2 deviceFeatures2{};
+    VkPhysicalDeviceHostQueryResetFeaturesEXT queryReset{};
+    
     deviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    VkPhysicalDeviceMultiviewFeatures multiviewFeatures{};
-    multiviewFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES;
-    deviceFeatures2.pNext = &multiviewFeatures;
     auto func = (PFN_vkGetPhysicalDeviceFeatures2) vkGetInstanceProcAddr(m_instance, "vkGetPhysicalDeviceFeatures2");
     if(func != nullptr) {
         func(m_physicalDevice, &deviceFeatures2);
-        deviceInfo.pNext = &deviceFeatures2;
+        deviceFeatures2.features.samplerAnisotropy = VK_TRUE;
+        deviceFeatures2.features.pipelineStatisticsQuery = VK_TRUE;
 
-        VkPhysicalDeviceHostQueryResetFeaturesEXT queryReset{};
-        queryReset.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES;
-        queryReset.hostQueryReset = VK_TRUE;
-        deviceFeatures2.pNext = &queryReset;
+        if(m_deviceExtensions.count(Extension::hostQueryReset) > 0) {
+            queryReset.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES;
+            queryReset.hostQueryReset = VK_TRUE;
+            deviceFeatures2.pNext = &queryReset;
+        }
+        
+        deviceInfo.pNext = &deviceFeatures2;
+    } else {
+        deviceFeatures.samplerAnisotropy = VK_TRUE;
+        deviceFeatures.pipelineStatisticsQuery = VK_TRUE;
+        vkGetPhysicalDeviceFeatures(m_physicalDevice, &deviceFeatures);
+        deviceInfo.pNext = &deviceFeatures;
     }
 
     if(enableValidationLayers) {

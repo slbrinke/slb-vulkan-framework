@@ -50,13 +50,6 @@ struct SwapChainSupport {
     std::vector<VkPresentModeKHR> presentModes;
 };
 
-/** Names of the extensions the physical device has to support. */
-const std::vector<const char*> deviceExtensions = {
-        VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-        VK_KHR_MULTIVIEW_EXTENSION_NAME,
-        VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME
-};
-
 /**
  * Pass on debug output from the vulkan debug messenger.
  * 
@@ -76,14 +69,26 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityF
 class Context {
 public:
     /**
+     * Vulkan device extensions required to enable certain functionalities.
+     */
+    enum class Extension {
+        swapChainKhr, /**< VK_KHR_swapchain: required to use VkSwapchainKHR (which all renderers do) */
+        hostQueryReset, /**< VK_EXT_host_query_reset: required to reset queries from the host side */
+        createRenderPass2, /**> VK_KHR_create_renderpass2: required to use extendable VkRenderPass */
+        depthStencilResolve, /**< VK_KHR_depth_stencil_resolve: required to resolve multisampled depth and stencil attachments */
+        sampleLocations /**< VK_EXT_sample_locations: required to define custom sample locations from the host side */
+    };
+
+    /**
      * Initialize render context with instance, devices, window, and surface.
      * 
      * @param width width of the display window in number of pixels
      * @param height height of the display window in number of pixels
      * @param title name displayed in the window header and stored in the application info
      * @param enableValidationLayers if true vulkan validation layers are activated
+     * @param additionalExtensions set of additional device extensions to enable at device creation
      */
-    Context(int width, int height, const char* title, bool enableValidationLayers = true);
+    Context(int width, int height, const char* title, bool enableValidationLayers, std::set<Extension> &additionalExtensions = std::set<Extension>());
     ~Context();
 
     /**
@@ -153,6 +158,14 @@ public:
      * @param funcionName name of the extension function
      */
     PFN_vkVoidFunction getExtensionFunction(const char *functionName);
+
+    /**
+     * Check if a given device extension is currently enabled.
+     * 
+     * @param deviceExtension vulkan device extension
+     * @return true if the extension can be used
+     */
+    bool deviceExtensionEnabled(Extension deviceExtension);
 
     /**
      * Choose a memory type matching the properties of the selected physical device
@@ -262,6 +275,14 @@ private:
     SwapChainSupport querySwapChainSupport(VkPhysicalDevice device);
 
     /**
+     * Provide the name characterizing a given device extension.
+     * 
+     * @param extension vulkan device extension
+     * @return vukan extension name identifying the extension at device creation
+     */
+    const char* getExtensionName(Extension extension);
+
+    /**
      * Check if a physical device can be used in this context.
      * 
      * The device has to be a GPU that supports geometry shaders.
@@ -299,6 +320,8 @@ private:
     VkDebugUtilsMessengerEXT m_debugMessenger = VK_NULL_HANDLE; /**< Vulkan debug messenger handling the callback for debug output */
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE; /**< Vulkan representation of the physical device the application runs on */
     VkDevice m_logicalDevice = VK_NULL_HANDLE; /**< Logical device as interface for the physical device */
+
+    std::set<Extension> m_deviceExtensions{Extension::swapChainKhr}; /**< Vulkan device extensions enabled when the physical device is created */
 
     std::unique_ptr<GLFWwindow, DestroyGLFWwindow> m_window = nullptr; /**< Glfw window to display rendered images */
     VkSurfaceKHR m_surface = VK_NULL_HANDLE; /**< Vulkan surface connecting rendered images with the output window */

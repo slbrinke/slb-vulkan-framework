@@ -1,0 +1,24 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "slbVulkan Windows",
+            "hidden": false,
+            "generator": "Visual Studio 18 2026",
+            "architecture": "x64",
+            "binaryDir": "${workspaceRoot}\\build-windows-x64"
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "slbVulkan Windows Debug",
+            "configuration": "Debug",
+            "configurePreset": "slbVulkan Windows"
+        },
+        {
+            "name": "slbVulkan Windows Release",
+            "configuration": "Release",
+            "configurePreset": "slbVulkan Windows"
+        }
+    ]
+}

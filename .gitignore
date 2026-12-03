@@ -1,5 +1,5 @@
 .vscode/
-build/
+build-windows-x64/
 src/library/path_config.h
 resources/shaders/spir-v/*
 !resources/shaders/spir-v

@@ -17,3 +17,4 @@ add_subdirectory(${LIB_DIR})
 #create executables for the demos
 add_subdirectory(${DEMO_DIR}/default-demo)
 add_subdirectory(${DEMO_DIR}/plant-demo)
+add_subdirectory(${DEMO_DIR}/antialiasing-demo)

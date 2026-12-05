@@ -93,17 +93,17 @@ public:
 
 protected:
     /**
+     * Set up descriptor sets to provide data required in the shaders.
+     */
+    virtual void setUpDescriptorSets();
+
+    /**
      * Set up output to render to.
      * 
      * Has to be implemented in the subclasses.
      * Swap chain should be integrated into RenderOutput via addSwapChainAttachment.
      */
-    virtual void setUpRenderOutput();
-
-    /**
-     * Set up descriptor sets to provide data required in the shaders.
-     */
-    void setUpDescriptorSets();
+    virtual void setUpRenderOutput() = 0;
 
     /**
      * Set up individual render steps.
@@ -111,7 +111,7 @@ protected:
      * Has to be implemented in the subclasses.
      * Render steps can use different shaders, render to different output images, and have additional settings.
      */
-    virtual void setUpRenderSteps();
+    virtual void setUpRenderSteps() = 0;
 
     /**
      * Create command buffers for graphics and compute commands.

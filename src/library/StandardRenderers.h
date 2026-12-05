@@ -10,12 +10,25 @@
  */
 class ForwardRenderer : public Renderer {
 public:
-    ForwardRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene);
+    enum class AntiAliasingMode {
+        multisampling,
+        morphological
+    };
+
+    ForwardRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene, AntiAliasingMode antiAliasing = AntiAliasingMode::multisampling, Renderer::MsaaMode msaaMode = Renderer::MsaaMode::eightSamples);
     ~ForwardRenderer() = default;
 
+    void cleanUp() override;
+
 private:
+    void setUpDescriptorSets() override;
     void setUpRenderOutput() override;
     void setUpRenderSteps() override;
+
+    AntiAliasingMode m_antiAliasing;
+    std::shared_ptr<Image> m_areaTexture;
+
+    std::shared_ptr<Mesh> m_screenQuad;
 };
 
 /**
@@ -25,7 +38,7 @@ private:
  */
 class DeferredRenderer : public Renderer {
 public:
-    DeferredRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene);
+    DeferredRenderer(std::shared_ptr<Context> &context, std::shared_ptr<Scene> &scene, Renderer::MsaaMode msaaMode = Renderer::MsaaMode::eightSamples);
     ~DeferredRenderer() = default;
 
     void cleanUp() override;

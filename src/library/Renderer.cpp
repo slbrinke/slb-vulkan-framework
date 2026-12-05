@@ -96,10 +96,6 @@ void Renderer::createSwapChain() {
     std::cout << "   RENDERER: Created swapchain with " << m_numSwapChainImages << " images" << std::endl;
 }
 
-void Renderer::setUpRenderOutput() {
-    //implemented in subclasses
-}
-
 void Renderer::setUpDescriptorSets() {
     m_descriptorSets.resize(4, DescriptorSet(m_context, m_numSwapChainImages));
     m_descriptorSets[0].addBuffer("Camera", VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sizeof(CameraUniforms), false);
@@ -123,10 +119,6 @@ void Renderer::setUpDescriptorSets() {
     for(auto &descriptorSet : m_descriptorSets) {
         descriptorSet.init();
     }
-}
-
-void Renderer::setUpRenderSteps() {
-    //implemented in subclasses
 }
 
 void Renderer::createCommandBuffers() {
